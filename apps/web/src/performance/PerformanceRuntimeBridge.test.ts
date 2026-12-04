@@ -51,69 +51,155 @@ it("sends the desktop permission only when its boolean value changes", async () 
 });
 
 it("retries a rejected desktop permission and suppresses duplicate successful sends", async () => {
-  let rejectFirst!: (reason: Error) => void;
-  let resolveRetry!: () => void;
-  const sent: Array<{ chromiumBackgroundThrottlingAllowed: boolean }> = [];
-  const bridge = createDesktopPerformancePolicyBridge(() => ({
-    setPerformancePolicy: (policy) => {
-      sent.push(policy);
-      if (sent.length === 1) return new Promise<void>((_resolve, reject) => { rejectFirst = reject; });
-      return new Promise<void>((resolve) => { resolveRetry = resolve; });
-    },
-  }));
+  vi.useFakeTimers();
+  try {
+    let rejectFirst!: (reason: Error) => void;
+    let resolveRetry!: () => void;
+    const sent: Array<{ chromiumBackgroundThrottlingAllowed: boolean }> = [];
+    const bridge = createDesktopPerformancePolicyBridge(() => ({
+      setPerformancePolicy: (policy) => {
+        sent.push(policy);
+        if (sent.length === 1) return new Promise<void>((_resolve, reject) => { rejectFirst = reject; });
+        return new Promise<void>((resolve) => { resolveRetry = resolve; });
+      },
+    }));
 
-  bridge(false);
-  rejectFirst(new Error("IPC unavailable"));
-  await new Promise((resolve) => setTimeout(resolve, 0));
+    bridge(false);
+    rejectFirst(new Error("IPC unavailable"));
+    await vi.advanceTimersByTimeAsync(100);
 
-  expect(sent).toEqual([
-    { chromiumBackgroundThrottlingAllowed: false },
-    { chromiumBackgroundThrottlingAllowed: false },
-  ]);
+    expect(sent).toEqual([
+      { chromiumBackgroundThrottlingAllowed: false },
+      { chromiumBackgroundThrottlingAllowed: false },
+    ]);
 
-  resolveRetry();
-  await Promise.resolve();
-  bridge(false);
-  expect(sent).toHaveLength(2);
+    resolveRetry();
+    await vi.advanceTimersByTimeAsync(0);
+    bridge(false);
+    expect(sent).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("retries only the latest desired permission after an in-flight request rejects", async () => {
-  let rejectFirst!: (reason: Error) => void;
-  let rejectLatest!: (reason: Error) => void;
-  let resolveLatest!: () => void;
-  const sent: Array<{ chromiumBackgroundThrottlingAllowed: boolean }> = [];
+  vi.useFakeTimers();
+  try {
+    let rejectFirst!: (reason: Error) => void;
+    let rejectLatest!: (reason: Error) => void;
+    let resolveLatest!: () => void;
+    const sent: Array<{ chromiumBackgroundThrottlingAllowed: boolean }> = [];
+    const bridge = createDesktopPerformancePolicyBridge(() => ({
+      setPerformancePolicy: (policy) => {
+        sent.push(policy);
+        if (sent.length === 1) return new Promise<void>((_resolve, reject) => { rejectFirst = reject; });
+        if (sent.length === 2) return new Promise<void>((_resolve, reject) => { rejectLatest = reject; });
+        return new Promise<void>((resolve) => { resolveLatest = resolve; });
+      },
+    }));
+
+    bridge(true);
+    bridge(false);
+    rejectFirst(new Error("IPC unavailable"));
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(sent).toEqual([
+      { chromiumBackgroundThrottlingAllowed: true },
+      { chromiumBackgroundThrottlingAllowed: false },
+    ]);
+
+    rejectLatest(new Error("IPC unavailable"));
+    bridge(false);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sent).toEqual([
+      { chromiumBackgroundThrottlingAllowed: true },
+      { chromiumBackgroundThrottlingAllowed: false },
+      { chromiumBackgroundThrottlingAllowed: false },
+    ]);
+
+    resolveLatest();
+    await vi.advanceTimersByTimeAsync(0);
+    bridge(false);
+    expect(sent).toHaveLength(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps retrying transient policy failures with capped backoff until acknowledged", async () => {
+  vi.useFakeTimers();
+  try {
+    let attempts = 0;
+    const bridge = createDesktopPerformancePolicyBridge(() => ({
+      setPerformancePolicy: () => {
+        attempts += 1;
+        return attempts < 3 ? Promise.reject(new Error("IPC unavailable")) : Promise.resolve();
+      },
+    }));
+
+    bridge(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(attempts).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(99);
+    expect(attempts).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(attempts).toBe(2);
+
+    await vi.advanceTimersByTimeAsync(199);
+    expect(attempts).toBe(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(attempts).toBe(3);
+
+    bridge(false);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(attempts).toBe(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("does not send again after disposal while a policy request is pending", async () => {
+  let rejectPending!: (reason: Error) => void;
+  let attempts = 0;
   const bridge = createDesktopPerformancePolicyBridge(() => ({
-    setPerformancePolicy: (policy) => {
-      sent.push(policy);
-      if (sent.length === 1) return new Promise<void>((_resolve, reject) => { rejectFirst = reject; });
-      if (sent.length === 2) return new Promise<void>((_resolve, reject) => { rejectLatest = reject; });
-      return new Promise<void>((resolve) => { resolveLatest = resolve; });
+    setPerformancePolicy: () => {
+      attempts += 1;
+      return new Promise<void>((_resolve, reject) => { rejectPending = reject; });
     },
   }));
 
-  bridge(true);
   bridge(false);
-  rejectFirst(new Error("IPC unavailable"));
+  bridge.dispose();
+  rejectPending(new Error("IPC unavailable"));
   await new Promise((resolve) => setTimeout(resolve, 0));
 
-  expect(sent).toEqual([
-    { chromiumBackgroundThrottlingAllowed: true },
-    { chromiumBackgroundThrottlingAllowed: false },
-  ]);
-
-  rejectLatest(new Error("IPC unavailable"));
   bridge(false);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(sent).toEqual([
-    { chromiumBackgroundThrottlingAllowed: true },
-    { chromiumBackgroundThrottlingAllowed: false },
-    { chromiumBackgroundThrottlingAllowed: false },
-  ]);
+  expect(attempts).toBe(1);
+});
 
-  resolveLatest();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  bridge(false);
-  expect(sent).toHaveLength(3);
+it("cancels a pending policy retry when disposed", async () => {
+  vi.useFakeTimers();
+  try {
+    let attempts = 0;
+    const bridge = createDesktopPerformancePolicyBridge(() => ({
+      setPerformancePolicy: () => {
+        attempts += 1;
+        return Promise.reject(new Error("IPC unavailable"));
+      },
+    }));
+
+    bridge(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(attempts).toBe(1);
+
+    bridge.dispose();
+    await vi.advanceTimersByTimeAsync(20_000);
+    bridge(false);
+    expect(attempts).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("treats a missing desktop policy API as a no-op", () => {

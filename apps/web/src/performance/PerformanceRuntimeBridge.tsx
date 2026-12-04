@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRiskApplication } from "../application/ApplicationContext";
 import { useCallStore } from "../store";
 import type { PerformancePolicy, PerformanceSignals, RuntimeActivity } from "./policy";
@@ -87,15 +87,20 @@ export function observeDesktopWindowVisibility(
 
 export function createDesktopPerformancePolicyBridge(
   resolveDesktop: () => DesktopPerformancePolicyApi | undefined = () => window.desktop,
-): (chromiumBackgroundThrottlingAllowed: boolean) => void {
+): ((chromiumBackgroundThrottlingAllowed: boolean) => void) & { dispose: () => void } {
+  const retryBaseDelayMs = 100;
+  const retryMaxDelayMs = 5_000;
   let desiredPermission: boolean | undefined;
   let acknowledgedPermission: boolean | undefined;
   let failedAttemptsForDesiredPermission = 0;
   let requestInFlight = false;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let disposed = false;
 
   const sendLatestDesiredPermission = () => {
     if (
-      requestInFlight
+      disposed
+      || requestInFlight
       || desiredPermission === undefined
       || desiredPermission === acknowledgedPermission
     ) return;
@@ -113,27 +118,52 @@ export function createDesktopPerformancePolicyBridge(
     }
     void request
       .then(() => {
+        if (disposed) return;
         acknowledgedPermission = requestedPermission;
+        failedAttemptsForDesiredPermission = 0;
       })
       .catch(() => {
-        if (requestedPermission === desiredPermission) failedAttemptsForDesiredPermission += 1;
+        if (!disposed && requestedPermission === desiredPermission) failedAttemptsForDesiredPermission += 1;
       })
       .finally(() => {
         requestInFlight = false;
-        if (
-          desiredPermission !== acknowledgedPermission
-          && (desiredPermission !== requestedPermission || failedAttemptsForDesiredPermission === 1)
-        ) sendLatestDesiredPermission();
+        if (disposed || desiredPermission === acknowledgedPermission) return;
+        if (desiredPermission !== requestedPermission) {
+          failedAttemptsForDesiredPermission = 0;
+          sendLatestDesiredPermission();
+          return;
+        }
+
+        const exponent = Math.max(0, failedAttemptsForDesiredPermission - 1);
+        const delay = Math.min(retryBaseDelayMs * (2 ** exponent), retryMaxDelayMs);
+        retryTimer = setTimeout(() => {
+          retryTimer = undefined;
+          sendLatestDesiredPermission();
+        }, delay);
       });
   };
 
-  return (chromiumBackgroundThrottlingAllowed) => {
+  const bridge = ((chromiumBackgroundThrottlingAllowed) => {
+    if (disposed) return;
     if (desiredPermission !== chromiumBackgroundThrottlingAllowed) {
       desiredPermission = chromiumBackgroundThrottlingAllowed;
       failedAttemptsForDesiredPermission = 0;
+      if (retryTimer !== undefined) {
+        clearTimeout(retryTimer);
+        retryTimer = undefined;
+      }
     }
     sendLatestDesiredPermission();
+  }) as ((chromiumBackgroundThrottlingAllowed: boolean) => void) & { dispose: () => void };
+
+  bridge.dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    if (retryTimer !== undefined) clearTimeout(retryTimer);
+    retryTimer = undefined;
   };
+
+  return bridge;
 }
 
 export function createForegroundResumeBridge(
@@ -167,7 +197,7 @@ export function PerformanceRuntimeBridge() {
     performanceActivity.getSnapshot,
   );
   const policy = useSyncExternalStore(performance.subscribe, performance.getSnapshot);
-  const desktopPerformancePolicyBridge = useMemo(createDesktopPerformancePolicyBridge, []);
+  const desktopPerformancePolicyBridge = useRef<ReturnType<typeof createDesktopPerformancePolicyBridge> | null>(null);
   const foregroundResumeBridge = useMemo(
     () => createForegroundResumeBridge(() => backgroundChats.resume()),
     [backgroundChats],
@@ -175,6 +205,15 @@ export function PerformanceRuntimeBridge() {
 
   const gameSessionActive = Boolean(gameState.host || gameState.playing);
   const windowVisible = desktopVisibilityAvailable ? nativeWindowVisible : documentVisible;
+
+  useEffect(() => {
+    const bridge = createDesktopPerformancePolicyBridge();
+    desktopPerformancePolicyBridge.current = bridge;
+    return () => {
+      bridge.dispose();
+      if (desktopPerformancePolicyBridge.current === bridge) desktopPerformancePolicyBridge.current = null;
+    };
+  }, []);
 
   useEffect(() => observeDesktopWindowVisibility(
     () => window.desktop,
@@ -203,9 +242,8 @@ export function PerformanceRuntimeBridge() {
   ]);
 
   useEffect(() => {
-    desktopPerformancePolicyBridge(policy.chromiumBackgroundThrottlingAllowed);
+    desktopPerformancePolicyBridge.current?.(policy.chromiumBackgroundThrottlingAllowed);
   }, [
-    desktopPerformancePolicyBridge,
     policy.chromiumBackgroundThrottlingAllowed,
   ]);
 

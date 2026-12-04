@@ -12,7 +12,7 @@ This harness captures attribution data; it does not assert or imply a CPU or mem
 6. Repeat every scenario at least three times. Keep reports as local artifacts under `performance-results/pr1-baseline/`; do not commit them without explicit approval.
 7. Compare like-for-like captures with `pnpm performance:report -- before.json after.json`. The command validates the versioned report schema and rejects scenario or duration mismatches.
 
-Each report contains per-second Risk Browser/Tab process aggregates, a single renderer long-task/heap snapshot, and counters. A missing renderer response is recorded as a counter; it must be investigated, never presented as a performance result.
+Each report contains per-second Risk Browser/Tab process aggregates, a single renderer long-task/heap snapshot, and counters. A missing or malformed renderer response, or a capture with no valid Risk Browser/Tab sample, is rejected and produces no report; investigate it and never present it as a performance result.
 
 ## Fixed scenarios
 

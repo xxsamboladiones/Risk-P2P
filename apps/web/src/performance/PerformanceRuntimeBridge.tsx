@@ -88,11 +88,51 @@ export function observeDesktopWindowVisibility(
 export function createDesktopPerformancePolicyBridge(
   resolveDesktop: () => DesktopPerformancePolicyApi | undefined = () => window.desktop,
 ): (chromiumBackgroundThrottlingAllowed: boolean) => void {
-  let previousPermission: boolean | undefined;
+  let desiredPermission: boolean | undefined;
+  let acknowledgedPermission: boolean | undefined;
+  let failedAttemptsForDesiredPermission = 0;
+  let requestInFlight = false;
+
+  const sendLatestDesiredPermission = () => {
+    if (
+      requestInFlight
+      || desiredPermission === undefined
+      || desiredPermission === acknowledgedPermission
+    ) return;
+
+    const desktop = resolveDesktop();
+    if (!desktop?.setPerformancePolicy) return;
+
+    const requestedPermission = desiredPermission;
+    requestInFlight = true;
+    let request: Promise<void>;
+    try {
+      request = Promise.resolve(desktop.setPerformancePolicy({ chromiumBackgroundThrottlingAllowed: requestedPermission }));
+    } catch (error) {
+      request = Promise.reject(error);
+    }
+    void request
+      .then(() => {
+        acknowledgedPermission = requestedPermission;
+      })
+      .catch(() => {
+        if (requestedPermission === desiredPermission) failedAttemptsForDesiredPermission += 1;
+      })
+      .finally(() => {
+        requestInFlight = false;
+        if (
+          desiredPermission !== acknowledgedPermission
+          && (desiredPermission !== requestedPermission || failedAttemptsForDesiredPermission === 1)
+        ) sendLatestDesiredPermission();
+      });
+  };
+
   return (chromiumBackgroundThrottlingAllowed) => {
-    if (previousPermission === chromiumBackgroundThrottlingAllowed) return;
-    previousPermission = chromiumBackgroundThrottlingAllowed;
-    void resolveDesktop()?.setPerformancePolicy?.({ chromiumBackgroundThrottlingAllowed });
+    if (desiredPermission !== chromiumBackgroundThrottlingAllowed) {
+      desiredPermission = chromiumBackgroundThrottlingAllowed;
+      failedAttemptsForDesiredPermission = 0;
+    }
+    sendLatestDesiredPermission();
   };
 }
 

@@ -32,7 +32,7 @@ it("separates call presentation from critical activity", () => {
   });
 });
 
-it("sends the desktop permission only when its boolean value changes", () => {
+it("sends the desktop permission only when its boolean value changes", async () => {
   const sent: Array<{ chromiumBackgroundThrottlingAllowed: boolean }> = [];
   const bridge = createDesktopPerformancePolicyBridge(() => ({
     setPerformancePolicy: async (policy) => { sent.push(policy); },
@@ -42,11 +42,78 @@ it("sends the desktop permission only when its boolean value changes", () => {
   bridge(true);
   bridge(false);
   bridge(false);
+  await new Promise((resolve) => setTimeout(resolve, 0));
 
   expect(sent).toEqual([
     { chromiumBackgroundThrottlingAllowed: true },
     { chromiumBackgroundThrottlingAllowed: false },
   ]);
+});
+
+it("retries a rejected desktop permission and suppresses duplicate successful sends", async () => {
+  let rejectFirst!: (reason: Error) => void;
+  let resolveRetry!: () => void;
+  const sent: Array<{ chromiumBackgroundThrottlingAllowed: boolean }> = [];
+  const bridge = createDesktopPerformancePolicyBridge(() => ({
+    setPerformancePolicy: (policy) => {
+      sent.push(policy);
+      if (sent.length === 1) return new Promise<void>((_resolve, reject) => { rejectFirst = reject; });
+      return new Promise<void>((resolve) => { resolveRetry = resolve; });
+    },
+  }));
+
+  bridge(false);
+  rejectFirst(new Error("IPC unavailable"));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(sent).toEqual([
+    { chromiumBackgroundThrottlingAllowed: false },
+    { chromiumBackgroundThrottlingAllowed: false },
+  ]);
+
+  resolveRetry();
+  await Promise.resolve();
+  bridge(false);
+  expect(sent).toHaveLength(2);
+});
+
+it("retries only the latest desired permission after an in-flight request rejects", async () => {
+  let rejectFirst!: (reason: Error) => void;
+  let rejectLatest!: (reason: Error) => void;
+  let resolveLatest!: () => void;
+  const sent: Array<{ chromiumBackgroundThrottlingAllowed: boolean }> = [];
+  const bridge = createDesktopPerformancePolicyBridge(() => ({
+    setPerformancePolicy: (policy) => {
+      sent.push(policy);
+      if (sent.length === 1) return new Promise<void>((_resolve, reject) => { rejectFirst = reject; });
+      if (sent.length === 2) return new Promise<void>((_resolve, reject) => { rejectLatest = reject; });
+      return new Promise<void>((resolve) => { resolveLatest = resolve; });
+    },
+  }));
+
+  bridge(true);
+  bridge(false);
+  rejectFirst(new Error("IPC unavailable"));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(sent).toEqual([
+    { chromiumBackgroundThrottlingAllowed: true },
+    { chromiumBackgroundThrottlingAllowed: false },
+  ]);
+
+  rejectLatest(new Error("IPC unavailable"));
+  bridge(false);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(sent).toEqual([
+    { chromiumBackgroundThrottlingAllowed: true },
+    { chromiumBackgroundThrottlingAllowed: false },
+    { chromiumBackgroundThrottlingAllowed: false },
+  ]);
+
+  resolveLatest();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  bridge(false);
+  expect(sent).toHaveLength(3);
 });
 
 it("treats a missing desktop policy API as a no-op", () => {

@@ -35,3 +35,31 @@ it("replaces the pending timer when cadence changes", async () => {
   await vi.advanceTimersByTimeAsync(2_000);
   expect(callback).toHaveBeenCalledTimes(2);
 });
+
+it("does not reschedule after its callback stops it", async () => {
+  vi.useFakeTimers();
+  let timer: PolicyTimer;
+  const callback = vi.fn(() => timer.stop());
+  timer = new PolicyTimer(callback);
+
+  timer.setCadence(1_000);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await vi.advanceTimersByTimeAsync(5_000);
+
+  expect(callback).toHaveBeenCalledOnce();
+});
+
+it("does not retain the prior cadence when its callback replaces it", async () => {
+  vi.useFakeTimers();
+  let timer: PolicyTimer;
+  const callback = vi.fn(() => {
+    if (callback.mock.calls.length === 1) timer.setCadence(2_000);
+  });
+  timer = new PolicyTimer(callback);
+
+  timer.setCadence(1_000);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await vi.advanceTimersByTimeAsync(2_000);
+
+  expect(callback).toHaveBeenCalledTimes(2);
+});

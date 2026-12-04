@@ -1,6 +1,7 @@
 export class PolicyTimer {
   private handle?: ReturnType<typeof setTimeout>;
   private cadence: number | null = null;
+  private generation = 0;
 
   constructor(private readonly callback: () => void) {}
 
@@ -11,6 +12,7 @@ export class PolicyTimer {
   }
 
   stop(): void {
+    this.generation += 1;
     if (this.handle !== undefined) clearTimeout(this.handle);
     this.handle = undefined;
   }
@@ -18,9 +20,12 @@ export class PolicyTimer {
   private schedule(): void {
     const cadence = this.cadence;
     if (cadence === null) return;
+    const generation = this.generation;
     this.handle = setTimeout(() => {
+      if (generation !== this.generation) return;
+      this.handle = undefined;
       this.callback();
-      this.schedule();
+      if (generation === this.generation) this.schedule();
     }, cadence);
   }
 }

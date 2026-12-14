@@ -49,6 +49,25 @@ function StreamWindow({ kind, stream, storageKey, label, zIndex }: {
     };
   }, [stream, trackKey]);
 
+  // Re-request frame presentation after a window is restored or maximized.
+  // This does not stop, replace, or renegotiate the underlying MediaStream.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || layout.minimized) return;
+    let secondFrame = 0;
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => {
+        if (!video.isConnected) return;
+        if (video.srcObject !== stream) video.srcObject = stream;
+        void video.play().catch(() => undefined);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      if (secondFrame) window.cancelAnimationFrame(secondFrame);
+    };
+  }, [stream, layout.minimized, layout.maximized]);
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try { localStorage.setItem(storageKey, JSON.stringify(layout)); } catch { /* storage indisponível */ }

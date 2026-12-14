@@ -562,11 +562,8 @@ function VideoTile({
     {/* Arrangement switcher: shown when "both" mode is active */}
     {effectiveSource === "both" && !compact && (
       <div className="arrangement-switch" onPointerDown={(e) => e.stopPropagation()}>
-        <button className={arrangement === "pip" ? "selected" : ""} title="Câmera sobreposta (PiP)" onClick={(e) => { e.stopPropagation(); setArrangement("pip"); }} aria-label="Modo PiP">PiP</button>
-        <button className={arrangement === "left" ? "selected" : ""} title="Câmera à esquerda" onClick={(e) => { e.stopPropagation(); setArrangement("left"); }} aria-label="Câmera à esquerda">◀ Cam</button>
-        <button className={arrangement === "right" ? "selected" : ""} title="Câmera à direita" onClick={(e) => { e.stopPropagation(); setArrangement("right"); }} aria-label="Câmera à direita">Cam ▶</button>
-        <button className={arrangement === "top" ? "selected" : ""} title="Câmera em cima" onClick={(e) => { e.stopPropagation(); setArrangement("top"); }} aria-label="Câmera em cima">▲ Cam</button>
-        <button className={arrangement === "bottom" ? "selected" : ""} title="Câmera embaixo" onClick={(e) => { e.stopPropagation(); setArrangement("bottom"); }} aria-label="Câmera embaixo">Cam ▼</button>
+        <button className={arrangement === "pip" ? "selected" : ""} title="Câmera sobreposta à tela" onClick={(e) => { e.stopPropagation(); setArrangement("pip"); }} aria-label="Modo PiP">PiP</button>
+        <button className={arrangement !== "pip" ? "selected" : ""} title="Ativar janelas independentes: arraste câmera e tela para posicionar" onClick={(e) => { e.stopPropagation(); setArrangement((current) => current === "pip" ? "left" : "pip"); }} aria-label="Janelas independentes">Janelas livres</button>
       </div>
     )}
     {(userHasAudio || screenHasAudio) && !compact && <div className="volume-panel">

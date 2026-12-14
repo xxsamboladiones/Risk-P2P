@@ -424,19 +424,25 @@ function VideoTile({
 
   const tileWindowStyle: CSSProperties | undefined = windowState.mode === "minimized"
     ? {
+        // Remove the participant tile's box from the grid entirely. The restore
+        // control is positioned independently as a fixed viewport dock below.
         position: "absolute",
-        inset: "auto auto 12px 12px",
-        width: 56,
-        height: 56,
-        minWidth: 56,
-        minHeight: 56,
-        maxWidth: 56,
-        maxHeight: 56,
+        inset: "0 auto auto 0",
+        width: 0,
+        height: 0,
+        minWidth: 0,
+        minHeight: 0,
+        maxWidth: 0,
+        maxHeight: 0,
+        margin: 0,
+        padding: 0,
+        border: 0,
         flex: "none",
         gridColumn: "auto",
         gridRow: "auto",
         zIndex: 2147482000,
-        overflow: "hidden",
+        overflow: "visible",
+        pointerEvents: "none",
       }
     : windowState.mode === "maximized"
       ? {

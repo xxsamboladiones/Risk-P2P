@@ -7,6 +7,8 @@ import {
   Gamepad2,
   Hash,
   Maximize2,
+  Minimize2,
+  Maximize,
   MessageCircle,
   Mic,
   MicOff,
@@ -68,6 +70,17 @@ import {
   pipResizeHandleCorner,
   type PipPosition,
 } from "./pip-layout";
+import {
+  applySnap,
+  clampRestoredLayout,
+  computeSideBySideLayout,
+  deserializeWindowPrefs,
+  detectSnapZone,
+  serializeWindowPrefs,
+  toggleWindowMode,
+  type SideBySideArrangement,
+  type TileWindowState,
+} from "./tile-window-layout";
 
 type ViewMode = "call" | "chat";
 
@@ -75,6 +88,7 @@ const SCREEN_QUALITY_KEY = "risk.screenShareQuality";
 const SCREEN_AUDIO_KEY = "risk.screenShareAudio";
 const PIP_WIDTH_KEY = "risk.pipWidthPct";
 const PIP_POSITION_KEY = "risk.pipPosition";
+const TILE_WINDOW_PREFS_KEY = "risk.tileWindowPrefs";
 
 function initialPipWidthPct(): number {
   try {
@@ -106,6 +120,12 @@ function initialScreenQuality(): ScreenQuality {
 
 function initialScreenAudio(): boolean {
   return localStorage.getItem(SCREEN_AUDIO_KEY) !== "false";
+}
+
+function initialArrangement(): SideBySideArrangement {
+  const raw = typeof localStorage !== "undefined" ? localStorage.getItem(TILE_WINDOW_PREFS_KEY) : null;
+  const prefs = deserializeWindowPrefs(raw);
+  return prefs?.arrangement ?? "pip";
 }
 
 function RemoteAudio({ stream, volume }: { stream: MediaStream; volume: number }) {
@@ -197,6 +217,10 @@ function VideoTile({
   const [pipWidthPct, setPipWidthPct] = useState<number>(initialPipWidthPct);
   const [pipPos, setPipPos] = useState<PipPosition>(initialPipPosition);
   const [pipInteracting, setPipInteracting] = useState(false);
+  // Patch 3.0: window management state
+  const [arrangement, setArrangement] = useState<SideBySideArrangement>(initialArrangement);
+  const [windowState, setWindowState] = useState<TileWindowState>({ mode: "normal" });
+  const [snapZone, setSnapZone] = useState<"left" | "right" | "top" | "bottom" | "none">("none");
   const videoRef = useRef<HTMLVideoElement>(null);
   const pipVideoRef = useRef<HTMLVideoElement>(null);
   const pipContainerRef = useRef<HTMLDivElement>(null);
@@ -250,6 +274,25 @@ function VideoTile({
     return () => clearTimeout(timer);
   }, [pipPos]);
 
+  // Persist window management prefs (debounced — do not write on every pointermove)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        if (typeof localStorage !== "undefined") {
+          localStorage.setItem(TILE_WINDOW_PREFS_KEY, serializeWindowPrefs({
+            windowMode: windowState.mode,
+            pipPosition: pipPos,
+            pipWidthPct,
+            arrangement,
+          }));
+        }
+      } catch {
+        // Ignora erro de armazenamento local.
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [windowState.mode, pipPos, pipWidthPct, arrangement]);
+
   const mainTrackKey = mainStream?.getVideoTracks().map((track) => track.id).join(":") ?? "";
   useEffect(() => {
     if (videoRef.current) {
@@ -291,7 +334,7 @@ function VideoTile({
     setPipInteracting(true);
 
     const onMove = (moveEvent: PointerEvent) => {
-      setPipPos(computeDraggedPipPosition({
+      const newPos = computeDraggedPipPosition({
         startPos,
         tileWidthPx: tileRect.width,
         tileHeightPx: tileRect.height,
@@ -300,10 +343,18 @@ function VideoTile({
         paddingPx,
         deltaX: moveEvent.clientX - startX,
         deltaY: moveEvent.clientY - startY,
-      }));
+      });
+      setPipPos(newPos);
+      setSnapZone(detectSnapZone(newPos.x, newPos.y));
     };
     const stop = () => {
       setPipInteracting(false);
+      setSnapZone("none");
+      // Apply snap on drop
+      setPipPos((current) => {
+        const zone = detectSnapZone(current.x, current.y);
+        return zone !== "none" ? applySnap(current.x, current.y, zone) : current;
+      });
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", stop);
       window.removeEventListener("pointercancel", stop);
@@ -349,6 +400,33 @@ function VideoTile({
     window.addEventListener("pointercancel", stop);
   }
 
+  // Minimized: render a compact badge instead of the full tile.
+  if (windowState.mode === "minimized") {
+    return <article
+      ref={articleRef}
+      className={`tile local online profile-only ${compact ? "thumbnail" : ""}`}
+      style={{ background: "#11161e", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", minHeight: 54 }}
+      title={`Restaurar ${participant.displayName}`}
+      onClick={() => setWindowState((s) => toggleWindowMode(s, "restore"))}
+    >
+      <button
+        type="button"
+        className="tile-minimized-badge"
+        onClick={(e) => { e.stopPropagation(); setWindowState((s) => toggleWindowMode(s, "restore")); }}
+        aria-label={`Restaurar câmera de ${participant.displayName}`}
+      >
+        <Maximize size={14}/>
+        <span>{participant.displayName}</span>
+      </button>
+      {userHasAudio && <RemoteAudio stream={microphoneStream!} volume={deafened ? 0 : userVolume}/>}
+      {screenHasAudio && <RemoteAudio stream={screenStream!} volume={deafened ? 0 : screenVolume}/>}
+    </article>;
+  }
+
+  // Side-by-side layout when arrangement is not "pip" and "both" mode is active.
+  const sbsActive = effectiveSource === "both" && arrangement !== "pip" && Boolean(cameraStream) && Boolean(screenStream);
+  const sbsLayout = sbsActive ? computeSideBySideLayout(arrangement) : null;
+
   return <article
     ref={articleRef}
     className={`tile ${effectiveSource} ${participant.connection === "connected" ? "online" : ""} ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${compact ? "thumbnail" : ""}`}
@@ -357,78 +435,131 @@ function VideoTile({
       onFocus(tileId);
     }}
     onDoubleClick={(event) => {
-      if ((event.target as HTMLElement).closest("button,input,select,.tile-pip-container,.source-switch,.volume-panel,.game-tile-controls")) return;
+      if ((event.target as HTMLElement).closest("button,input,select,.tile-pip-container,.source-switch,.volume-panel,.game-tile-controls,.arrangement-switch,.tile-window-controls")) return;
       void articleRef.current?.requestFullscreen().catch(() => undefined);
     }}
   >
-    <video ref={videoRef} autoPlay playsInline muted className={hasMainVideo ? (effectiveSource === "both" ? "screen" : effectiveSource) : "hidden-video"}/>
-    {effectiveSource === "both" && hasPipVideo && (
-      <div
-        ref={pipContainerRef}
-        className="tile-pip-container"
-        data-pip-active={pipInteracting ? "true" : undefined}
-        style={!compact ? ({
-          "--pip-width": `${pipWidthPct}%`,
-          "--pip-x": pipPos.x,
-          "--pip-y": pipPos.y,
-        } as CSSProperties) : undefined}
-        onPointerDown={startPipMove}
-        onClick={(event) => event.stopPropagation()}
-        onDoubleClick={(event) => event.stopPropagation()}
-        title={!compact ? "Arraste para mover a câmera" : undefined}
-      >
-        <video ref={pipVideoRef} autoPlay playsInline muted className="tile-pip-video camera"/>
-        {!compact && <>
-          <div className="tile-pip-controls" onPointerDown={(event) => event.stopPropagation()}>
-            <button
-              type="button"
-              disabled={pipWidthPct <= MIN_PIP_WIDTH_PCT}
-              onClick={(event) => {
-                event.stopPropagation();
-                setPipWidthPct((current) => clampPipWidthPct(current - PIP_WIDTH_STEP));
-              }}
-              title="Diminuir câmera"
-              aria-label="Diminuir câmera"
-            ><Minus size={12}/></button>
-            <button
-              type="button"
-              className="tile-pip-size-badge"
-              onClick={(event) => {
-                event.stopPropagation();
-                setPipWidthPct(DEFAULT_PIP_WIDTH_PCT);
-                setPipPos(DEFAULT_PIP_POSITION);
-              }}
-              title="Restaurar tamanho e posição padrão da câmera"
-              aria-label="Restaurar tamanho padrão da câmera"
-            >{Math.round(pipWidthPct)}%</button>
-            <button
-              type="button"
-              disabled={pipWidthPct >= MAX_PIP_WIDTH_PCT}
-              onClick={(event) => {
-                event.stopPropagation();
-                setPipWidthPct((current) => clampPipWidthPct(current + PIP_WIDTH_STEP));
-              }}
-              title="Aumentar câmera"
-              aria-label="Aumentar câmera"
-            ><Plus size={12}/></button>
-          </div>
-          <button
-            type="button"
-            className={`tile-pip-resize ${pipCorner.vertical} ${pipCorner.horizontal}`}
-            onPointerDown={startPipResize}
-            onClick={(event) => event.stopPropagation()}
-            onDoubleClick={(event) => event.stopPropagation()}
-            title="Arraste para redimensionar a câmera"
-            aria-label="Redimensionar câmera"
-          >
-            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-              <path d="M2 8L8 2M5 8L8 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-            </svg>
-          </button>
-        </>}
+    {/* Snap zone indicator — shown during PiP drag */}
+    {effectiveSource === "both" && arrangement === "pip" && !compact && (
+      <div className={`tile-snap-zones ${pipInteracting ? "snap-active" : ""}`} aria-hidden="true">
+        {(["left", "right", "top", "bottom"] as const).map((zone) => (
+          <div key={zone} className={`tile-snap-zone snap-${zone} ${snapZone === zone ? "snap-active-zone" : ""}`}/>
+        ))}
       </div>
     )}
-    {!hasMainVideo && <div className="video-off"><ProfileAvatar displayName={participant.displayName} avatar={participant.avatar} className="call-profile-avatar"/><span>Vídeo desligado</span></div>}
+
+    {/* Window controls: minimize / maximize */}
+    {!compact && (
+      <div className="tile-window-controls" onPointerDown={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          className="tile-window-btn"
+          title="Minimizar janela"
+          aria-label={`Minimizar ${participant.displayName}`}
+          onClick={(e) => { e.stopPropagation(); setWindowState((s) => toggleWindowMode(s, "minimize")); }}
+        ><Minimize2 size={12}/></button>
+        <button
+          type="button"
+          className={`tile-window-btn ${windowState.mode === "maximized" ? "active" : ""}`}
+          title={windowState.mode === "maximized" ? "Restaurar tamanho" : "Maximizar janela"}
+          aria-label={windowState.mode === "maximized" ? `Restaurar ${participant.displayName}` : `Maximizar ${participant.displayName}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            setWindowState((s) => toggleWindowMode(s, "maximize", pipPos, pipWidthPct));
+            if (windowState.mode === "maximized" && windowState.savedPipPosition) {
+              setPipPos(clampRestoredLayout({ windowMode: "normal", pipPosition: windowState.savedPipPosition, pipWidthPct: windowState.savedPipWidthPct ?? DEFAULT_PIP_WIDTH_PCT, arrangement }).pipPosition);
+              if (windowState.savedPipWidthPct) setPipWidthPct(windowState.savedPipWidthPct);
+            }
+          }}
+        >{windowState.mode === "maximized" ? <Minimize2 size={12}/> : <Maximize size={12}/>}</button>
+      </div>
+    )}
+
+    {/* Side-by-side layout (non-PiP "both" mode) */}
+    {sbsActive && sbsLayout ? (
+      <div className="tile-sbs-container" style={{ gridTemplateColumns: sbsLayout.gridTemplateColumns, gridTemplateRows: sbsLayout.gridTemplateRows }}>
+        <div style={{ gridColumn: sbsLayout.screenColumn, gridRow: sbsLayout.screenRow, position: "relative", overflow: "hidden" }}>
+          <video ref={videoRef} autoPlay playsInline muted className="tile-sbs-video screen"/>
+          <span className="tile-sbs-label">Tela</span>
+        </div>
+        <div style={{ gridColumn: sbsLayout.cameraColumn, gridRow: sbsLayout.cameraRow, position: "relative", overflow: "hidden" }}>
+          <video ref={pipVideoRef} autoPlay playsInline muted className="tile-sbs-video camera"/>
+          <span className="tile-sbs-label">Câmera</span>
+        </div>
+      </div>
+    ) : (
+      <>
+        <video ref={videoRef} autoPlay playsInline muted className={hasMainVideo ? (effectiveSource === "both" ? "screen" : effectiveSource) : "hidden-video"}/>
+        {effectiveSource === "both" && hasPipVideo && (
+          <div
+            ref={pipContainerRef}
+            className="tile-pip-container"
+            data-pip-active={pipInteracting ? "true" : undefined}
+            style={!compact ? ({
+              "--pip-width": `${pipWidthPct}%`,
+              "--pip-x": pipPos.x,
+              "--pip-y": pipPos.y,
+            } as CSSProperties) : undefined}
+            onPointerDown={startPipMove}
+            onClick={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            title={!compact ? "Arraste para mover a câmera" : undefined}
+          >
+            <video ref={pipVideoRef} autoPlay playsInline muted className="tile-pip-video camera"/>
+            {!compact && <>
+              <div className="tile-pip-controls" onPointerDown={(event) => event.stopPropagation()}>
+                <button
+                  type="button"
+                  disabled={pipWidthPct <= MIN_PIP_WIDTH_PCT}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setPipWidthPct((current) => clampPipWidthPct(current - PIP_WIDTH_STEP));
+                  }}
+                  title="Diminuir câmera"
+                  aria-label="Diminuir câmera"
+                ><Minus size={12}/></button>
+                <button
+                  type="button"
+                  className="tile-pip-size-badge"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setPipWidthPct(DEFAULT_PIP_WIDTH_PCT);
+                    setPipPos(DEFAULT_PIP_POSITION);
+                  }}
+                  title="Restaurar tamanho e posição padrão da câmera"
+                  aria-label="Restaurar tamanho padrão da câmera"
+                >{Math.round(pipWidthPct)}%</button>
+                <button
+                  type="button"
+                  disabled={pipWidthPct >= MAX_PIP_WIDTH_PCT}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setPipWidthPct((current) => clampPipWidthPct(current + PIP_WIDTH_STEP));
+                  }}
+                  title="Aumentar câmera"
+                  aria-label="Aumentar câmera"
+                ><Plus size={12}/></button>
+              </div>
+              <button
+                type="button"
+                className={`tile-pip-resize ${pipCorner.vertical} ${pipCorner.horizontal}`}
+                onPointerDown={startPipResize}
+                onClick={(event) => event.stopPropagation()}
+                onDoubleClick={(event) => event.stopPropagation()}
+                title="Arraste para redimensionar a câmera"
+                aria-label="Redimensionar câmera"
+              >
+                <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                  <path d="M2 8L8 2M5 8L8 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                </svg>
+              </button>
+            </>}
+          </div>
+        )}
+      </>
+    )}
+
+    {!hasMainVideo && !sbsActive && <div className="video-off"><ProfileAvatar displayName={participant.displayName} avatar={participant.avatar} className="call-profile-avatar"/><span>Vídeo desligado</span></div>}
     {userHasAudio && <RemoteAudio stream={microphoneStream!} volume={deafened ? 0 : userVolume}/>}
     {screenHasAudio && <RemoteAudio stream={screenStream!} volume={deafened ? 0 : screenVolume}/>}
     <FullscreenButton target={articleRef}/>
@@ -437,9 +568,19 @@ function VideoTile({
       <button className={effectiveSource === "screen" ? "selected" : ""} onClick={(event) => { event.stopPropagation(); setSource("screen"); }} title="Ver apenas tela"><MonitorUp size={14}/> Tela</button>
       <button className={effectiveSource === "both" ? "selected" : ""} onClick={(event) => { event.stopPropagation(); setSource("both"); }} title="Ver câmera e tela ao mesmo tempo"><Layers size={14}/> Ambos</button>
     </div>}
+    {/* Arrangement switcher: shown when "both" mode is active */}
+    {effectiveSource === "both" && !compact && (
+      <div className="arrangement-switch" onPointerDown={(e) => e.stopPropagation()}>
+        <button className={arrangement === "pip" ? "selected" : ""} title="Câmera sobreposta (PiP)" onClick={(e) => { e.stopPropagation(); setArrangement("pip"); }} aria-label="Modo PiP">PiP</button>
+        <button className={arrangement === "left" ? "selected" : ""} title="Câmera à esquerda" onClick={(e) => { e.stopPropagation(); setArrangement("left"); }} aria-label="Câmera à esquerda">◀ Cam</button>
+        <button className={arrangement === "right" ? "selected" : ""} title="Câmera à direita" onClick={(e) => { e.stopPropagation(); setArrangement("right"); }} aria-label="Câmera à direita">Cam ▶</button>
+        <button className={arrangement === "top" ? "selected" : ""} title="Câmera em cima" onClick={(e) => { e.stopPropagation(); setArrangement("top"); }} aria-label="Câmera em cima">▲ Cam</button>
+        <button className={arrangement === "bottom" ? "selected" : ""} title="Câmera embaixo" onClick={(e) => { e.stopPropagation(); setArrangement("bottom"); }} aria-label="Câmera embaixo">Cam ▼</button>
+      </div>
+    )}
     {(userHasAudio || screenHasAudio) && !compact && <div className="volume-panel">
-      {userHasAudio && <VolumeControl label="Usuário" value={userVolume} onChange={setUserVolume}/>} 
-      {screenHasAudio && <VolumeControl label="Transmissão" value={screenVolume} onChange={setScreenVolume}/>} 
+      {userHasAudio && <VolumeControl label="Usuário" value={userVolume} onChange={setUserVolume}/>}
+      {screenHasAudio && <VolumeControl label="Transmissão" value={screenVolume} onChange={setScreenVolume}/>}
     </div>}
     <div className="tile-label"><span>{participant.displayName}</span>{!participant.state.microphone && <MicOff size={15}/>} {participant.state.screenAudio && !compact && <em>ÁUDIO DA TELA</em>}</div>
     {game && <GameTileControls game={game} peerId={participant.peerId} target={articleRef} visible={inputVisible && (effectiveSource === "screen" || effectiveSource === "both") && participant.state.screenShare}/>}

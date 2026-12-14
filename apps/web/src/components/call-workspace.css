@@ -108,7 +108,187 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
 }
 
 
-/* Visualizacao simultanea: Tela + Camera (PiP) */
+/* Patch 3.0 — Window management: snap zones, minimize/maximize, side-by-side */
+
+/* Snap zone indicator: shown during PiP drag when near an edge */
+.tile-snap-zones {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.tile-snap-zones.snap-active {
+  opacity: 1;
+}
+.tile-snap-zone {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #b7f66a18;
+  border: 1.5px dashed #b7f66a66;
+  transition: background 0.1s ease, border-color 0.1s ease;
+}
+.tile-snap-zone.snap-left   { left: 6px; top: 20%; bottom: 20%; width: 44px; }
+.tile-snap-zone.snap-right  { right: 6px; top: 20%; bottom: 20%; width: 44px; }
+.tile-snap-zone.snap-top    { top: 6px; left: 20%; right: 20%; height: 44px; }
+.tile-snap-zone.snap-bottom { bottom: 6px; left: 20%; right: 20%; height: 44px; }
+.tile-snap-zone.snap-active-zone {
+  background: #b7f66a28;
+  border-color: #b7f66a;
+}
+
+/* Minimize / maximize controls — appended to existing tile overlay */
+.tile-window-controls {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 7;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.tile:hover .tile-window-controls,
+.tile.focused .tile-window-controls {
+  opacity: 1;
+  pointer-events: auto;
+}
+.tile.thumbnail .tile-window-controls {
+  display: none;
+}
+.tile-window-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: #080a0ddd;
+  color: #cdd4de;
+  border: 1px solid #ffffff18;
+}
+.tile-window-btn:hover {
+  background: #b7f66a;
+  color: #10150b;
+  transform: none;
+  filter: none;
+}
+.tile-window-btn.active {
+  background: #b7f66a22;
+  color: #b7f66a;
+  border-color: #b7f66a44;
+}
+
+/* Minimized tile: compact badge instead of full video */
+.tile-minimized-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #11161e;
+  border: 1px solid #ffffff14;
+  border-radius: 12px;
+  cursor: pointer;
+  min-width: 140px;
+  max-width: 220px;
+  color: #cdd4de;
+  font-size: 12px;
+  font-weight: 600;
+}
+.tile-minimized-badge:hover {
+  background: #191f29;
+  border-color: #b7f66a44;
+  transform: none;
+  filter: none;
+}
+.tile-minimized-badge svg {
+  flex: 0 0 auto;
+  color: #b7f66a;
+}
+.tile-minimized-badge span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Side-by-side: grid layout for "both" mode without PiP overlay */
+.tile-sbs-container {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.tile-sbs-video {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: cover;
+  display: block;
+}
+.tile-sbs-label {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #9daab8;
+  background: #080a0dcc;
+  padding: 2px 6px;
+  border-radius: 5px;
+  pointer-events: none;
+}
+
+/* Side-by-side arrangement picker (extends existing .source-switch) */
+.arrangement-switch {
+  position: absolute;
+  bottom: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  background: #080a0de0;
+  border: 1px solid #ffffff20;
+  border-radius: 10px;
+  z-index: 8;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.tile:hover .arrangement-switch,
+.tile.focused .arrangement-switch {
+  opacity: 1;
+  pointer-events: auto;
+}
+.tile.thumbnail .arrangement-switch {
+  display: none;
+}
+.arrangement-switch button {
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 7px;
+  background: transparent;
+  color: #9da8b8;
+  min-width: 32px;
+}
+.arrangement-switch button.selected {
+  background: #b7f66a;
+  color: #10150b;
+}
+.arrangement-switch button:hover:not(.selected) {
+  background: #ffffff14;
+  transform: none;
+  filter: none;
+}
+
 .tile.both > video {
   object-fit: contain;
   background: #05070a;

@@ -422,9 +422,59 @@ function VideoTile({
   // cleanup, and restore a fresh element without a reliable playback restart.
   const sbsActive = effectiveSource === "both" && arrangement !== "pip" && Boolean(cameraStream) && Boolean(screenStream);
 
+  const tileWindowStyle: CSSProperties | undefined = windowState.mode === "minimized"
+    ? {
+        position: "absolute",
+        inset: "auto auto 12px 12px",
+        width: 56,
+        height: 56,
+        minWidth: 56,
+        minHeight: 56,
+        maxWidth: 56,
+        maxHeight: 56,
+        flex: "none",
+        gridColumn: "auto",
+        gridRow: "auto",
+        zIndex: 2147482000,
+        overflow: "hidden",
+      }
+    : windowState.mode === "maximized"
+      ? {
+          position: "absolute",
+          inset: 0,
+          width: "auto",
+          height: "auto",
+          minWidth: 0,
+          minHeight: 0,
+          maxWidth: "none",
+          maxHeight: "none",
+          flex: "none",
+          gridColumn: "auto",
+          gridRow: "auto",
+          zIndex: 2147481000,
+          overflow: "hidden",
+        }
+      : undefined;
+
+  const mainVideoStyle: CSSProperties | undefined = windowState.mode === "maximized"
+    ? {
+        position: "relative",
+        inset: "auto",
+        display: "block",
+        width: "100%",
+        height: "100%",
+        minWidth: 0,
+        minHeight: 0,
+        maxWidth: "100%",
+        maxHeight: "100%",
+        objectFit: "contain",
+      }
+    : undefined;
+
   return <article
     ref={articleRef}
     data-window-mode={windowState.mode}
+    style={tileWindowStyle}
     className={`tile ${effectiveSource} ${participant.connection === "connected" ? "online" : ""} ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${windowState.mode === "maximized" ? "is-window-maximized" : ""} ${windowState.mode === "minimized" ? "is-window-minimized" : ""} ${compact ? "thumbnail" : ""}`}
     onClick={(event) => {
       if (windowState.mode === "minimized") {
@@ -489,7 +539,7 @@ function VideoTile({
       <IndependentStreamWindows camera={cameraStream} screen={screenStream} participantId={participant.peerId}/>
     ) : (
       <>
-        <video ref={videoRef} autoPlay playsInline muted className={hasMainVideo ? (effectiveSource === "both" ? "screen" : effectiveSource) : "hidden-video"}/>
+        <video ref={videoRef} autoPlay playsInline muted style={mainVideoStyle} className={hasMainVideo ? (effectiveSource === "both" ? "screen" : effectiveSource) : "hidden-video"}/>
         {effectiveSource === "both" && hasPipVideo && (
           <div
             ref={pipContainerRef}
@@ -994,6 +1044,7 @@ export function CallWorkspace({ call, chat: fallbackChat, onMinimize }: { call: 
     "--call-portrait-rows": responsiveGrid.portrait.rows,
     "--call-compact-columns": responsiveGrid.compactLandscape.columns,
     "--call-compact-rows": responsiveGrid.compactLandscape.rows,
+    position: "relative",
   } as CSSProperties;
   const timeline = <ConversationTimeline
     messages={messages}

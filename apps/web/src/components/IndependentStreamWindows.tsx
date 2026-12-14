@@ -47,7 +47,7 @@ function StreamWindow({ kind, stream, storageKey, label, zIndex }: {
 
   function startPointer(event: React.PointerEvent, mode: "move" | "resize") {
     if (event.button !== 0 || layout.maximized || layout.minimized) return;
-    if ((event.target as HTMLElement).closest("button")) return;
+    if (mode === "move" && (event.target as HTMLElement).closest("button")) return;
     event.preventDefault();
     event.stopPropagation();
     const parent = rootRef.current?.parentElement;

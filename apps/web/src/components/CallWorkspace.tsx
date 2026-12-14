@@ -617,28 +617,12 @@ function VideoTile({
   {windowState.mode === "minimized" && createPortal(
     <button
       type="button"
+      className="tile-window-btn"
       aria-label={`Restaurar transmissão de ${participant.displayName}`}
       title={`Restaurar ${participant.displayName}`}
       onClick={() => setWindowState((current) => toggleWindowMode(current, "restore"))}
-      style={{
-        position: "fixed",
-        left: 20,
-        bottom: 112,
-        zIndex: 2147483647,
-        width: 56,
-        height: 56,
-        minWidth: 56,
-        minHeight: 56,
-        padding: 0,
-        display: "grid",
-        placeItems: "center",
-        border: "1px solid #b7f66a88",
-        borderRadius: 12,
-        background: "#11161e",
-        color: "#b7f66a",
-        boxShadow: "0 8px 24px #000b",
-      }}
-    ><Maximize size={18}/></button>,
+      style={{ position: "fixed", left: 20, bottom: 112, zIndex: 2147483647, width: 30, height: 30, minWidth: 30, minHeight: 30, padding: 0, display: "grid", placeItems: "center" }}
+    ><Maximize size={12}/></button>,
     document.body,
   )}
   </>;
@@ -668,18 +652,12 @@ function LocalTileRestoreButton({ label, bottom, onRestore }: { label: string; b
   return createPortal(
     <button
       type="button"
-      className="tile-minimized-badge"
+      className="tile-window-btn"
       aria-label={`Restaurar ${label}`}
       title={`Restaurar ${label}`}
       onClick={onRestore}
-      style={{
-        position: "fixed", left: 20, bottom, zIndex: 2147483647,
-        width: 56, height: 56, minWidth: 56, minHeight: 56, padding: 0,
-        display: "grid", placeItems: "center", border: "1px solid #b7f66a88",
-        borderRadius: 12, background: "#11161e", color: "#b7f66a",
-        boxShadow: "0 8px 24px #000b",
-      }}
-    ><Maximize size={18}/></button>,
+      style={{ position: "fixed", left: 20, bottom, zIndex: 2147483647, width: 30, height: 30, minWidth: 30, minHeight: 30, padding: 0, display: "grid", placeItems: "center" }}
+    ><Maximize size={12}/></button>,
     document.body,
   );
 }

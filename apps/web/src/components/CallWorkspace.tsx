@@ -644,17 +644,44 @@ function VideoTile({
   </>;
 }
 
-function LocalTileWindowControls({ maximized, onToggle }: { maximized: boolean; onToggle(): void }) {
+function LocalTileWindowControls({ maximized, onMaximize, onMinimize }: { maximized: boolean; onMaximize(): void; onMinimize(): void }) {
   return <div className="tile-window-controls" onPointerDown={(event) => event.stopPropagation()}>
+    <button
+      type="button"
+      className="tile-window-btn"
+      title="Minimizar janela"
+      aria-label="Minimizar meu card"
+      onClick={(event) => { event.stopPropagation(); onMinimize(); }}
+    ><Minus size={12}/></button>
     <button
       type="button"
       className={`tile-window-btn ${maximized ? "active" : ""}`}
       title={maximized ? "Restaurar tamanho" : "Maximizar janela"}
       aria-label={maximized ? "Restaurar meu card" : "Maximizar meu card"}
       aria-pressed={maximized}
-      onClick={(event) => { event.stopPropagation(); onToggle(); }}
+      onClick={(event) => { event.stopPropagation(); onMaximize(); }}
     >{maximized ? <Minimize2 size={12}/> : <Maximize size={12}/>}</button>
   </div>;
+}
+
+function LocalTileRestoreButton({ label, bottom, onRestore }: { label: string; bottom: number; onRestore(): void }) {
+  return createPortal(
+    <button
+      type="button"
+      className="tile-minimized-badge"
+      aria-label={`Restaurar ${label}`}
+      title={`Restaurar ${label}`}
+      onClick={onRestore}
+      style={{
+        position: "fixed", left: 20, bottom, zIndex: 2147483647,
+        width: 56, height: 56, minWidth: 56, minHeight: 56, padding: 0,
+        display: "grid", placeItems: "center", border: "1px solid #b7f66a88",
+        borderRadius: 12, background: "#11161e", color: "#b7f66a",
+        boxShadow: "0 8px 24px #000b",
+      }}
+    ><Maximize size={18}/></button>,
+    document.body,
+  );
 }
 
 function LocalProfileTile({ displayName, avatar, microphone, microphoneStream, tileId, focused, compact, onFocus }: {
@@ -668,22 +695,27 @@ function LocalProfileTile({ displayName, avatar, microphone, microphoneStream, t
   onFocus(tileId: string): void;
 }) {
   const speaking = useVoiceActivity(microphoneStream, microphone);
-  const [maximized, setMaximized] = useState(false);
-  const tileStyle: CSSProperties | undefined = maximized ? {
+  const [windowMode, setWindowMode] = useState<"normal" | "maximized" | "minimized">("normal");
+  const maximized = windowMode === "maximized";
+  const tileStyle: CSSProperties | undefined = windowMode === "minimized" ? { display: "none" } : maximized ? {
     position: "absolute", inset: 0, width: "auto", height: "auto",
     minWidth: 0, minHeight: 0, maxWidth: "none", maxHeight: "none",
     flex: "none", gridColumn: "auto", gridRow: "auto",
     zIndex: 2147481000, overflow: "hidden",
   } : undefined;
-  return <article
-    style={tileStyle}
-    className={`tile local online profile-only ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${maximized ? "is-window-maximized" : ""} ${compact && !maximized ? "thumbnail" : ""}`}
-    onClick={() => onFocus(tileId)}
-  >
-    <LocalTileWindowControls maximized={maximized} onToggle={() => setMaximized((current) => !current)}/>
-    <div className="video-off"><ProfileAvatar displayName={displayName} avatar={avatar} className="call-profile-avatar"/></div>
-    <div className="tile-label"><span>Você · {displayName}</span>{!microphone && <MicOff size={15}/>}</div>
-  </article>;
+  return <>
+    <article
+      hidden={windowMode === "minimized"}
+      style={tileStyle}
+      className={`tile local online profile-only ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${maximized ? "is-window-maximized" : ""} ${compact && !maximized ? "thumbnail" : ""}`}
+      onClick={() => onFocus(tileId)}
+    >
+      <LocalTileWindowControls maximized={maximized} onMaximize={() => setWindowMode((mode) => mode === "maximized" ? "normal" : "maximized")} onMinimize={() => setWindowMode("minimized")}/>
+      <div className="video-off"><ProfileAvatar displayName={displayName} avatar={avatar} className="call-profile-avatar"/></div>
+      <div className="tile-label"><span>Você · {displayName}</span>{!microphone && <MicOff size={15}/>}</div>
+    </article>
+    {windowMode === "minimized" && <LocalTileRestoreButton label={`Você · ${displayName}`} bottom={112} onRestore={() => setWindowMode("normal")}/>}
+  </>;
 }
 
 function LocalVideoTile({
@@ -709,10 +741,11 @@ function LocalVideoTile({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const articleRef = useRef<HTMLElement>(null);
-  const [maximized, setMaximized] = useState(false);
+  const [windowMode, setWindowMode] = useState<"normal" | "maximized" | "minimized">("normal");
   useEffect(() => articleRef.current ? observeFullscreenOverlays(articleRef.current) : undefined, []);
   const source = mirrored ? "camera" : "screen";
-  const tileStyle: CSSProperties | undefined = maximized ? {
+  const maximized = windowMode === "maximized";
+  const tileStyle: CSSProperties | undefined = windowMode === "minimized" ? { display: "none" } : maximized ? {
     position: "absolute", inset: 0, width: "auto", height: "auto",
     minWidth: 0, minHeight: 0, maxWidth: "none", maxHeight: "none",
     flex: "none", gridColumn: "auto", gridRow: "auto",
@@ -726,20 +759,24 @@ function LocalVideoTile({
     }
   }, [stream]);
 
-  return <article
-    ref={articleRef}
-    style={tileStyle}
-    className={`tile local online ${source} ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${maximized ? "is-window-maximized" : ""} ${compact && !maximized ? "thumbnail" : ""}`}
-    onClick={(event) => {
-      if ((event.target as HTMLElement).closest("button")) return;
-      onFocus(tileId);
-    }}
-    onDoubleClick={() => { void articleRef.current?.requestFullscreen().catch(() => undefined); }}
-  >
-    <video ref={videoRef} autoPlay playsInline muted className={`${source}${mirrored ? " mirrored" : ""}`}/>
-    <LocalTileWindowControls maximized={maximized} onToggle={() => setMaximized((current) => !current)}/>
-    <div className="tile-label"><span>Você · {label}</span>{!microphone && <MicOff size={15}/>} {!compact && <em>PRÉVIA</em>}</div>
-  </article>;
+  return <>
+    <article
+      ref={articleRef}
+      hidden={windowMode === "minimized"}
+      style={tileStyle}
+      className={`tile local online ${source} ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${maximized ? "is-window-maximized" : ""} ${compact && !maximized ? "thumbnail" : ""}`}
+      onClick={(event) => {
+        if ((event.target as HTMLElement).closest("button")) return;
+        onFocus(tileId);
+      }}
+      onDoubleClick={() => { void articleRef.current?.requestFullscreen().catch(() => undefined); }}
+    >
+      <video ref={videoRef} autoPlay playsInline muted className={`${source}${mirrored ? " mirrored" : ""}`}/>
+      <LocalTileWindowControls maximized={maximized} onMaximize={() => setWindowMode((mode) => mode === "maximized" ? "normal" : "maximized")} onMinimize={() => setWindowMode("minimized")}/>
+      <div className="tile-label"><span>Você · {label}</span>{!microphone && <MicOff size={15}/>} {!compact && <em>PRÉVIA</em>}</div>
+    </article>
+    {windowMode === "minimized" && <LocalTileRestoreButton label={`Você · ${label}`} bottom={mirrored ? 112 : 176} onRestore={() => setWindowMode("normal")}/>}
+  </>;
 }
 
 function upsertAttachment(current: ChatAttachmentRecord[], record: ChatAttachmentRecord): ChatAttachmentRecord[] {

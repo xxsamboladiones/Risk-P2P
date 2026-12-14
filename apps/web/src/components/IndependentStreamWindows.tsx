@@ -58,8 +58,8 @@ function StreamWindow({ kind, stream, storageKey, label, zIndex }: {
       const dx = ((move.clientX - start.x) / Math.max(1, rect.width)) * 100;
       const dy = ((move.clientY - start.y) / Math.max(1, rect.height)) * 100;
       setLayout((current) => mode === "move"
-        ? { ...current, x: clamp(start.layout.x + dx, 0, 100 - start.layout.width), y: clamp(start.layout.y + dy, 0, 100) }
-        : { ...current, width: clamp(start.layout.width + dx, 16, 100 - start.layout.x) });
+        ? { ...current, x: clamp(start.layout.x + dx, 0, 100 - start.layout.width), y: clamp(start.layout.y + dy, 0, Math.max(0, 100 - (ownRect.height / rect.height) * 100)) }
+        : { ...current, width: clamp(start.layout.width + dx, 16, Math.min(100 - start.layout.x, (rect.height * (16 / 9) / rect.width) * 100)) });
     };
     const stop = () => {
       window.removeEventListener("pointermove", onMove);

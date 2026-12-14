@@ -497,11 +497,14 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
   box-shadow: 0 0 0 1px #b7f66a66, 0 14px 42px #000b;
 }
 .risk-stream-window.is-minimized {
-  min-width: 44px;
-  min-height: 40px;
-  max-width: 44px;
-  max-height: 40px;
-  aspect-ratio: auto;
+  width: 44px !important;
+  height: 40px !important;
+  min-width: 44px !important;
+  min-height: 40px !important;
+  max-width: 44px !important;
+  max-height: 40px !important;
+  flex: 0 0 44px;
+  aspect-ratio: auto !important;
   border-radius: 9px;
   box-shadow: 0 5px 18px #000b;
 }
@@ -603,10 +606,7 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
   aspect-ratio: auto;
   border-radius: 0;
 }
-.risk-independent-streams:has(.risk-stream-window.camera.is-minimized):not(:has(.risk-stream-window.screen.is-minimized)) .risk-stream-window.screen .risk-stream-window-video,
-.risk-independent-streams:has(.risk-stream-window.screen.is-minimized):not(:has(.risk-stream-window.camera.is-minimized)) .risk-stream-window.camera .risk-stream-window-video {
-  height: 0;
-}
+/* O vídeo permanece dimensionado pelo flex; não colapsar ao minimizar a janela irmã. */
 .tile.thumbnail .risk-independent-streams { display: none; }
 
 /* Maximize the complete participant tile without changing its MediaStreams. */
@@ -628,7 +628,7 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
   .risk-independent-streams { border-radius: 8px; }
   .risk-stream-window-bar { min-height: 26px; flex-basis: 26px; padding-inline: 6px; font-size: 10px; }
   .risk-stream-window-actions button { width: 21px; min-width: 21px; height: 20px; }
-  .risk-stream-window.is-minimized { width: 40px !important; height: 38px !important; min-width: 40px; min-height: 38px; }
+  .risk-stream-window.is-minimized { width: 40px !important; height: 38px !important; min-width: 40px !important; min-height: 38px !important; max-width: 40px !important; max-height: 38px !important; flex-basis: 40px; }
   .tile.is-window-maximized { inset: 4px !important; border-radius: 8px; }
 }
 

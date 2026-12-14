@@ -296,11 +296,25 @@ function VideoTile({
 
   const mainTrackKey = mainStream?.getVideoTracks().map((track) => track.id).join(":") ?? "";
   useEffect(() => {
-    if (videoRef.current) {
-      videoRef.current.srcObject = mainStream ?? null;
-      void videoRef.current.play().catch(() => undefined);
-    }
-  }, [mainStream, mainTrackKey]);
+    const video = videoRef.current;
+    if (!video || !mainStream) return;
+    // Reassert the same live MediaStream after minimize/restore/maximize. Some
+    // Chromium/Electron builds stop presenting frames after a video is hidden
+    // and its containing grid item is resized, even though the track stays live.
+    if (video.srcObject !== mainStream) video.srcObject = mainStream;
+    let secondFrame = 0;
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => {
+        if (!video.isConnected || video.srcObject !== mainStream) return;
+        if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) video.load();
+        void video.play().catch(() => undefined);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      if (secondFrame) window.cancelAnimationFrame(secondFrame);
+    };
+  }, [mainStream, mainTrackKey, windowState.mode]);
 
   const pipTrackKey = pipStream?.getVideoTracks().map((track) => track.id).join(":") ?? "";
   useEffect(() => {

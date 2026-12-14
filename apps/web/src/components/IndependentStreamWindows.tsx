@@ -15,7 +15,14 @@ function readLayout(key: string, kind: WindowKind): WindowLayout {
     if (raw) {
       const value = JSON.parse(raw) as Partial<WindowLayout>;
       if ([value.x, value.y, value.width].every((n) => typeof n === "number" && Number.isFinite(n))) {
-        return { ...defaults[kind], x: clamp(value.x!, 0, 100), y: clamp(value.y!, 0, 100), width: clamp(value.width!, 16, 100), minimized: value.minimized === true, maximized: value.maximized === true };
+        return {
+          ...defaults[kind],
+          x: clamp(value.x!, 0, 100),
+          y: clamp(value.y!, 0, 100),
+          width: clamp(value.width!, 16, 100),
+          minimized: value.minimized === true,
+          maximized: value.maximized === true,
+        };
       }
     }
   } catch { /* storage indisponível */ }
@@ -28,14 +35,18 @@ function StreamWindow({ kind, stream, storageKey, label, zIndex }: {
   const [layout, setLayout] = useState(() => readLayout(storageKey, kind));
   const videoRef = useRef<HTMLVideoElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const trackKey = stream.getVideoTracks().map((track) => track.id + track.readyState).join(":");
+  const trackKey = stream.getVideoTracks().map((track) => `${track.id}:${track.readyState}`).join(":");
 
+  // Keep the same video element mounted in every window state. Unmounting it on
+  // minimize used to detach srcObject; restoring did not rerun this effect.
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    video.srcObject = stream;
+    if (video.srcObject !== stream) video.srcObject = stream;
     void video.play().catch(() => undefined);
-    return () => { if (video.srcObject === stream) video.srcObject = null; };
+    return () => {
+      if (video.srcObject === stream) video.srcObject = null;
+    };
   }, [stream, trackKey]);
 
   useEffect(() => {
@@ -52,16 +63,22 @@ function StreamWindow({ kind, stream, storageKey, label, zIndex }: {
     event.stopPropagation();
     const parent = rootRef.current?.parentElement;
     const rect = parent?.getBoundingClientRect();
-    if (!rect || !parent) return;
     const ownRect = rootRef.current?.getBoundingClientRect();
-    if (!ownRect) return;
+    if (!rect || !ownRect) return;
     const start = { x: event.clientX, y: event.clientY, layout };
     const onMove = (move: PointerEvent) => {
       const dx = ((move.clientX - start.x) / Math.max(1, rect.width)) * 100;
       const dy = ((move.clientY - start.y) / Math.max(1, rect.height)) * 100;
       setLayout((current) => mode === "move"
-        ? { ...current, x: clamp(start.layout.x + dx, 0, 100 - start.layout.width), y: clamp(start.layout.y + dy, 0, Math.max(0, 100 - (ownRect.height / rect.height) * 100)) }
-        : { ...current, width: clamp(start.layout.width + dx, 16, Math.min(100 - start.layout.x, (rect.height * (16 / 9) / rect.width) * 100)) });
+        ? {
+            ...current,
+            x: clamp(start.layout.x + dx, 0, Math.max(0, 100 - (ownRect.width / rect.width) * 100)),
+            y: clamp(start.layout.y + dy, 0, Math.max(0, 100 - (ownRect.height / rect.height) * 100)),
+          }
+        : {
+            ...current,
+            width: clamp(start.layout.width + dx, 16, Math.min(100 - start.layout.x, (rect.height * (16 / 9) / rect.width) * 100)),
+          });
     };
     const stop = () => {
       window.removeEventListener("pointermove", onMove);
@@ -73,18 +90,30 @@ function StreamWindow({ kind, stream, storageKey, label, zIndex }: {
     window.addEventListener("pointercancel", stop);
   }
 
-  const style: React.CSSProperties = layout.maximized
-    ? { inset: 0, width: "100%", height: "100%", zIndex: zIndex + 20 }
-    : { left: `${layout.x}%`, top: `${layout.y}%`, width: `${layout.width}%`, zIndex };
-  return <div ref={rootRef} className={`risk-stream-window ${kind} ${layout.minimized ? "is-minimized" : ""} ${layout.maximized ? "is-maximized" : ""}`} style={style}>
+  const style: React.CSSProperties = layout.minimized
+    ? { left: `${layout.x}%`, top: `${layout.y}%`, width: 44, height: 40, zIndex: zIndex + 30 }
+    : layout.maximized
+      ? { inset: 0, width: "100%", height: "100%", zIndex: zIndex + 50 }
+      : { left: `${layout.x}%`, top: `${layout.y}%`, width: `${layout.width}%`, zIndex };
+
+  return <div
+    ref={rootRef}
+    className={`risk-stream-window ${kind} ${layout.minimized ? "is-minimized" : ""} ${layout.maximized ? "is-maximized" : ""}`}
+    style={style}
+    aria-label={label}
+  >
     <div className="risk-stream-window-bar" onPointerDown={(event) => startPointer(event, "move")} title="Arraste para mover">
-      <span>{label}</span>
+      <span className="risk-stream-window-title">{layout.minimized ? (kind === "screen" ? "Tela" : "Cam") : label}</span>
       <div className="risk-stream-window-actions" onPointerDown={(event) => event.stopPropagation()}>
-        <button type="button" title={layout.minimized ? "Restaurar janela" : "Minimizar janela"} aria-label={layout.minimized ? `Restaurar ${label}` : `Minimizar ${label}`} onClick={() => setLayout((v) => ({ ...v, minimized: !v.minimized, maximized: false }))}>{layout.minimized ? <Plus size={12}/> : <Minus size={12}/>}</button>
-        <button type="button" title={layout.maximized ? "Restaurar tamanho" : "Maximizar janela"} aria-label={layout.maximized ? `Restaurar ${label}` : `Maximizar ${label}`} onClick={() => setLayout((v) => ({ ...v, maximized: !v.maximized, minimized: false }))}>{layout.maximized ? <Minimize2 size={12}/> : <Maximize size={12}/>}</button>
+        <button type="button" title={layout.minimized ? "Restaurar janela" : "Minimizar janela"} aria-label={layout.minimized ? `Restaurar ${label}` : `Minimizar ${label}`} onClick={() => setLayout((v) => ({ ...v, minimized: !v.minimized, maximized: false }))}>
+          {layout.minimized ? <Plus size={12}/> : <Minus size={12}/>}
+        </button>
+        {!layout.minimized && <button type="button" title={layout.maximized ? "Restaurar tamanho" : "Maximizar janela"} aria-label={layout.maximized ? `Restaurar ${label}` : `Maximizar ${label}`} onClick={() => setLayout((v) => ({ ...v, maximized: !v.maximized, minimized: false }))}>
+          {layout.maximized ? <Minimize2 size={12}/> : <Maximize size={12}/>}
+        </button>}
       </div>
     </div>
-    {!layout.minimized && <video ref={videoRef} autoPlay playsInline muted className={`risk-stream-window-video ${kind}`}/>}
+    <video ref={videoRef} autoPlay playsInline muted className={`risk-stream-window-video ${kind}`} />
     {!layout.minimized && !layout.maximized && <button type="button" className="risk-stream-window-resize" aria-label={`Redimensionar ${label}`} title="Arraste para redimensionar" onPointerDown={(event) => startPointer(event, "resize")}/>}
   </div>;
 }

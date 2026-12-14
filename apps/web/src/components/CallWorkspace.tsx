@@ -449,8 +449,7 @@ function VideoTile({
     )}
 
     {/* Window controls: minimize / maximize */}
-    {!compact && (
-      <div className="tile-window-controls" onPointerDown={(e) => e.stopPropagation()}>
+    {!compact && !sbsActive && (\n      <div className="tile-window-controls" onPointerDown={(e) => e.stopPropagation()}>
         <button
           type="button"
           className="tile-window-btn"

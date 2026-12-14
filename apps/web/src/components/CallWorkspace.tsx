@@ -644,6 +644,19 @@ function VideoTile({
   </>;
 }
 
+function LocalTileWindowControls({ maximized, onToggle }: { maximized: boolean; onToggle(): void }) {
+  return <div className="tile-window-controls" onPointerDown={(event) => event.stopPropagation()}>
+    <button
+      type="button"
+      className={`tile-window-btn ${maximized ? "active" : ""}`}
+      title={maximized ? "Restaurar tamanho" : "Maximizar janela"}
+      aria-label={maximized ? "Restaurar meu card" : "Maximizar meu card"}
+      aria-pressed={maximized}
+      onClick={(event) => { event.stopPropagation(); onToggle(); }}
+    >{maximized ? <Minimize2 size={12}/> : <Maximize size={12}/>}</button>
+  </div>;
+}
+
 function LocalProfileTile({ displayName, avatar, microphone, microphoneStream, tileId, focused, compact, onFocus }: {
   displayName: string;
   avatar?: string;
@@ -655,10 +668,19 @@ function LocalProfileTile({ displayName, avatar, microphone, microphoneStream, t
   onFocus(tileId: string): void;
 }) {
   const speaking = useVoiceActivity(microphoneStream, microphone);
+  const [maximized, setMaximized] = useState(false);
+  const tileStyle: CSSProperties | undefined = maximized ? {
+    position: "absolute", inset: 0, width: "auto", height: "auto",
+    minWidth: 0, minHeight: 0, maxWidth: "none", maxHeight: "none",
+    flex: "none", gridColumn: "auto", gridRow: "auto",
+    zIndex: 2147481000, overflow: "hidden",
+  } : undefined;
   return <article
-    className={`tile local online profile-only ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${compact ? "thumbnail" : ""}`}
+    style={tileStyle}
+    className={`tile local online profile-only ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${maximized ? "is-window-maximized" : ""} ${compact && !maximized ? "thumbnail" : ""}`}
     onClick={() => onFocus(tileId)}
   >
+    <LocalTileWindowControls maximized={maximized} onToggle={() => setMaximized((current) => !current)}/>
     <div className="video-off"><ProfileAvatar displayName={displayName} avatar={avatar} className="call-profile-avatar"/></div>
     <div className="tile-label"><span>Você · {displayName}</span>{!microphone && <MicOff size={15}/>}</div>
   </article>;
@@ -687,8 +709,15 @@ function LocalVideoTile({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const articleRef = useRef<HTMLElement>(null);
+  const [maximized, setMaximized] = useState(false);
   useEffect(() => articleRef.current ? observeFullscreenOverlays(articleRef.current) : undefined, []);
   const source = mirrored ? "camera" : "screen";
+  const tileStyle: CSSProperties | undefined = maximized ? {
+    position: "absolute", inset: 0, width: "auto", height: "auto",
+    minWidth: 0, minHeight: 0, maxWidth: "none", maxHeight: "none",
+    flex: "none", gridColumn: "auto", gridRow: "auto",
+    zIndex: 2147481000, overflow: "hidden",
+  } : undefined;
   const speaking = useVoiceActivity(microphoneStream, microphone && Boolean(microphoneStream));
   useEffect(() => {
     if (videoRef.current) {
@@ -699,7 +728,8 @@ function LocalVideoTile({
 
   return <article
     ref={articleRef}
-    className={`tile local online ${source} ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${compact ? "thumbnail" : ""}`}
+    style={tileStyle}
+    className={`tile local online ${source} ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${maximized ? "is-window-maximized" : ""} ${compact && !maximized ? "thumbnail" : ""}`}
     onClick={(event) => {
       if ((event.target as HTMLElement).closest("button")) return;
       onFocus(tileId);
@@ -707,6 +737,7 @@ function LocalVideoTile({
     onDoubleClick={() => { void articleRef.current?.requestFullscreen().catch(() => undefined); }}
   >
     <video ref={videoRef} autoPlay playsInline muted className={`${source}${mirrored ? " mirrored" : ""}`}/>
+    <LocalTileWindowControls maximized={maximized} onToggle={() => setMaximized((current) => !current)}/>
     <FullscreenButton target={articleRef}/>
     <div className="tile-label"><span>Você · {label}</span>{!microphone && <MicOff size={15}/>} {!compact && <em>PRÉVIA</em>}</div>
   </article>;

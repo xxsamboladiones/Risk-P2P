@@ -731,3 +731,6 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
   cursor: pointer !important;
   transform: none !important;
 }
+
+/* Força a remoção do tile minimizado do layout, mesmo diante de regras de display de outros estilos. */
+.call-workspace .stage > .tile[hidden] { display: none !important; }

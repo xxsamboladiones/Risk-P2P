@@ -53,7 +53,9 @@ function StreamWindow({ kind, stream, storageKey, label, zIndex }: {
     const parent = rootRef.current?.parentElement;
     const rect = parent?.getBoundingClientRect();
     if (!rect || !parent) return;
-    const ownRect = rootRef.current?.getBoundingClientRect();\n    if (!ownRect) return;\n    const start = { x: event.clientX, y: event.clientY, layout };
+    const ownRect = rootRef.current?.getBoundingClientRect();
+    if (!ownRect) return;
+    const start = { x: event.clientX, y: event.clientY, layout };
     const onMove = (move: PointerEvent) => {
       const dx = ((move.clientX - start.x) / Math.max(1, rect.width)) * 100;
       const dy = ((move.clientY - start.y) / Math.max(1, rect.height)) * 100;

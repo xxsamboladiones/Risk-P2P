@@ -720,3 +720,83 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
   pointer-events: auto !important;
 }
 .tile.is-window-minimized .tile-minimized-badge span { display: none; }
+
+
+/* Final precedence for call-window states: the stage's responsive grid rules
+   must never force a minimized tile back to 100% of the stage. */
+.call-workspace .stage .tile.is-window-minimized:not(:fullscreen):not([data-risk-native-fullscreen="true"]) {
+  position: relative !important;
+  inset: auto !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+  justify-self: start !important;
+  align-self: start !important;
+  width: 56px !important;
+  height: 56px !important;
+  min-width: 56px !important;
+  min-height: 56px !important;
+  max-width: 56px !important;
+  max-height: 56px !important;
+  aspect-ratio: 1 / 1 !important;
+  flex: 0 0 56px !important;
+  overflow: hidden !important;
+  z-index: 30 !important;
+}
+.call-workspace .stage .tile.is-window-minimized > .tile-minimized-badge {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  transform: none !important;
+  margin: 0 !important;
+  display: grid !important;
+  place-items: center !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+.call-workspace .stage .tile.is-window-maximized:not(:fullscreen):not([data-risk-native-fullscreen="true"]) {
+  position: fixed !important;
+  inset: 12px !important;
+  z-index: 2147483000 !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  aspect-ratio: auto !important;
+  overflow: hidden !important;
+  background: #000 !important;
+}
+.call-workspace .stage .tile.is-window-maximized > video:not(.tile-pip-video) {
+  position: absolute !important;
+  inset: 0 !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  object-fit: contain !important;
+  background: #000 !important;
+}
+@media (max-width: 640px) {
+  .call-workspace .stage .tile.is-window-minimized:not(:fullscreen):not([data-risk-native-fullscreen="true"]) {
+    width: 48px !important;
+    height: 48px !important;
+    min-width: 48px !important;
+    min-height: 48px !important;
+    max-width: 48px !important;
+    max-height: 48px !important;
+    flex-basis: 48px !important;
+  }
+  .call-workspace .stage .tile.is-window-maximized:not(:fullscreen):not([data-risk-native-fullscreen="true"]) {
+    inset: 4px !important;
+  }
+}

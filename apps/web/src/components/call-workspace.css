@@ -849,3 +849,122 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
     flex-basis: 48px !important;
   }
 }
+
+
+/* Window geometry v2:
+   - minimized participant tiles leave CSS grid flow and become a compact
+     restore chip anchored to the call stage;
+   - maximized tiles overlay the stage instead of being promoted to a fixed
+     viewport layer, keeping Chromium's live-video compositor in its normal
+     DOM/rendering context. */
+.call-workspace .stage {
+  position: relative;
+  isolation: isolate;
+}
+.call-workspace .stage > .tile.is-window-minimized:not(:fullscreen):not([data-risk-native-fullscreen="true"]) {
+  position: absolute !important;
+  left: 12px !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: 12px !important;
+  inset-inline: auto !important;
+  inset-block: auto !important;
+  transform: none !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+  justify-self: auto !important;
+  align-self: auto !important;
+  width: 56px !important;
+  height: 56px !important;
+  min-width: 56px !important;
+  min-height: 56px !important;
+  max-width: 56px !important;
+  max-height: 56px !important;
+  aspect-ratio: 1 / 1 !important;
+  flex: none !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  z-index: 2147482000 !important;
+  border: 1px solid #b7f66a88 !important;
+  border-radius: 12px !important;
+  background: #11161e !important;
+  box-shadow: 0 8px 24px #000b !important;
+}
+.call-workspace .stage > .tile.is-window-minimized > .tile-minimized-badge {
+  position: absolute !important;
+  inset: 0 !important;
+  display: grid !important;
+  place-items: center !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  transform: none !important;
+  border: 0 !important;
+  border-radius: inherit !important;
+  background: transparent !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+.call-workspace .stage > .tile.is-window-minimized > :not(.tile-minimized-badge) {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+/* The minimized tile is abspos, so it no longer consumes a grid cell. Rebuild
+   the remaining participant layout instead of leaving an empty reserved slot. */
+.call-workspace .stage:has(> .tile.is-window-minimized) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)) !important;
+  grid-template-rows: none !important;
+  grid-auto-rows: minmax(0, 1fr) !important;
+  align-content: stretch !important;
+}
+.call-workspace .stage > .tile.is-window-maximized:not(:fullscreen):not([data-risk-native-fullscreen="true"]) {
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 2147481000 !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  transform: none !important;
+  overflow: hidden !important;
+  border-radius: 12px !important;
+  background: #05070a !important;
+  box-shadow: 0 18px 60px #000c !important;
+}
+.call-workspace .stage > .tile.is-window-maximized > video:not(.tile-pip-video) {
+  position: relative !important;
+  inset: auto !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain !important;
+  background: #000 !important;
+}
+@media (max-width: 640px) {
+  .call-workspace .stage > .tile.is-window-minimized:not(:fullscreen):not([data-risk-native-fullscreen="true"]) {
+    left: 8px !important;
+    bottom: 8px !important;
+    width: 48px !important;
+    height: 48px !important;
+    min-width: 48px !important;
+    min-height: 48px !important;
+    max-width: 48px !important;
+    max-height: 48px !important;
+  }
+  .call-workspace .stage > .tile.is-window-maximized:not(:fullscreen):not([data-risk-native-fullscreen="true"]) {
+    border-radius: 8px !important;
+  }
+}

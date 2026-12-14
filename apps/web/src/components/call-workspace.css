@@ -681,3 +681,25 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
     border-radius: 8px;
   }
 }
+
+/* Minimized participant tile: remove it from the stage grid completely.
+   Keep this geometry authoritative even when responsive grid rules are active. */
+.call-workspace .stage > article.tile.is-window-minimized {
+  position: fixed !important;
+  inset: auto auto 112px 20px !important;
+  width: 64px !important;
+  height: 64px !important;
+  min-width: 64px !important;
+  min-height: 64px !important;
+  max-width: 64px !important;
+  max-height: 64px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  flex: 0 0 64px !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+  z-index: 2147482000 !important;
+  overflow: hidden !important;
+  transform: none !important;
+  aspect-ratio: 1 / 1 !important;
+}

@@ -6,7 +6,7 @@ type WindowLayout = { x: number; y: number; width: number; minimized: boolean; m
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const defaults: Record<WindowKind, WindowLayout> = {
   screen: { x: 2, y: 4, width: 68, minimized: false, maximized: false },
-  camera: { x: 70, y: 62, width: 28, minimized: false, maximized: false },
+  camera: { x: 70, y: 15, width: 28, minimized: false, maximized: false },
 };
 
 function readLayout(key: string, kind: WindowKind): WindowLayout {

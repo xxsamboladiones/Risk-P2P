@@ -306,7 +306,9 @@ function VideoTile({
     const firstFrame = window.requestAnimationFrame(() => {
       secondFrame = window.requestAnimationFrame(() => {
         if (!video.isConnected || video.srcObject !== mainStream) return;
-        if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) video.load();
+        // Never call HTMLMediaElement.load() for a live WebRTC MediaStream:
+        // it resets the media element's resource selection and can black out
+        // the remote share until the peer reconnects.
         void video.play().catch(() => undefined);
       });
     });

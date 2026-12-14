@@ -5,8 +5,8 @@ type WindowKind = "camera" | "screen";
 type WindowLayout = { x: number; y: number; width: number; minimized: boolean; maximized: boolean };
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const defaults: Record<WindowKind, WindowLayout> = {
-  screen: { x: 0, y: 0, width: 100, minimized: false, maximized: false },
-  camera: { x: 70, y: 68, width: 28, minimized: false, maximized: false },
+  screen: { x: 2, y: 4, width: 68, minimized: false, maximized: false },
+  camera: { x: 70, y: 62, width: 28, minimized: false, maximized: false },
 };
 
 function readLayout(key: string, kind: WindowKind): WindowLayout {
@@ -53,7 +53,7 @@ function StreamWindow({ kind, stream, storageKey, label, zIndex }: {
     const parent = rootRef.current?.parentElement;
     const rect = parent?.getBoundingClientRect();
     if (!rect || !parent) return;
-    const start = { x: event.clientX, y: event.clientY, layout };
+    const ownRect = rootRef.current?.getBoundingClientRect();\n    if (!ownRect) return;\n    const start = { x: event.clientX, y: event.clientY, layout };
     const onMove = (move: PointerEvent) => {
       const dx = ((move.clientX - start.x) / Math.max(1, rect.width)) * 100;
       const dy = ((move.clientY - start.y) / Math.max(1, rect.height)) * 100;

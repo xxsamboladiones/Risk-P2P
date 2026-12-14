@@ -631,3 +631,23 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
   .risk-stream-window.is-minimized { width: 40px !important; height: 38px !important; min-width: 40px; min-height: 38px; }
   .tile.is-window-maximized { inset: 4px !important; border-radius: 8px; }
 }
+
+.tile.is-window-minimized {
+  width: 56px !important;
+  height: 56px !important;
+  min-width: 56px !important;
+  min-height: 56px !important;
+  justify-self: start;
+  align-self: start;
+  overflow: hidden;
+}
+.tile.is-window-minimized .tile-minimized-badge {
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  max-width: 42px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 10px;
+}
+.tile.is-window-minimized .tile-minimized-badge span { display: none; }

@@ -682,24 +682,52 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
   }
 }
 
-/* Minimized participant tile: remove it from the stage grid completely.
-   Keep this geometry authoritative even when responsive grid rules are active. */
-.call-workspace .stage > article.tile.is-window-minimized {
-  position: fixed !important;
-  inset: auto auto 112px 20px !important;
-  width: 64px !important;
-  height: 64px !important;
-  min-width: 64px !important;
-  min-height: 64px !important;
-  max-width: 64px !important;
-  max-height: 64px !important;
+/* Minimized participant tile:
+   The article becomes a zero-sized absolute anchor (so it cannot occupy a
+   grid cell or paint a giant rectangle). Its restore button is a separate
+   fixed dock; the live video element stays mounted inside the article. */
+.call-workspace .stage > .tile.is-window-minimized {
+  position: absolute !important;
+  inset: 0 auto auto 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 0 !important;
+  max-height: 0 !important;
   margin: 0 !important;
   padding: 0 !important;
-  flex: 0 0 64px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+  pointer-events: none !important;
   grid-column: auto !important;
   grid-row: auto !important;
-  z-index: 2147482000 !important;
-  overflow: hidden !important;
   transform: none !important;
-  aspect-ratio: 1 / 1 !important;
+}
+.call-workspace .stage > .tile.is-window-minimized > .tile-minimized-badge {
+  position: fixed !important;
+  inset: auto auto 112px 20px !important;
+  display: grid !important;
+  place-items: center !important;
+  width: 56px !important;
+  height: 56px !important;
+  min-width: 56px !important;
+  min-height: 56px !important;
+  max-width: 56px !important;
+  max-height: 56px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 1px solid #b7f66a88 !important;
+  border-radius: 12px !important;
+  background: #11161e !important;
+  color: #b7f66a !important;
+  box-shadow: 0 8px 24px #000b !important;
+  z-index: 2147483646 !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  transform: none !important;
 }

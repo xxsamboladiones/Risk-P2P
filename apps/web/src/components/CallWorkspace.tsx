@@ -429,7 +429,7 @@ function VideoTile({
 
   return <article
     ref={articleRef}
-    className={`tile ${effectiveSource} ${participant.connection === "connected" ? "online" : ""} ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${compact ? "thumbnail" : ""}`}
+    className={`tile ${effectiveSource} ${participant.connection === "connected" ? "online" : ""} ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${windowState.mode === "maximized" ? "is-window-maximized" : ""} ${compact ? "thumbnail" : ""}`}
     onClick={(event) => {
       if ((event.target as HTMLElement).closest("button,input,.tile-pip-container")) return;
       onFocus(tileId);

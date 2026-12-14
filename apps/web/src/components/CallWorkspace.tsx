@@ -55,6 +55,7 @@ import { ProfileAvatar } from "./ProfileAvatar";
 import { mergeMessageHistory } from "../services/chat/message-history";
 import "./call-workspace.css";
 import { GameHostControls, GameTileControls } from "./GameModeControls";
+import { IndependentStreamWindows } from "./IndependentStreamWindows";
 import type { GameModeController } from "../call/game/GameModeController";
 import { observeFullscreenOverlays } from "./fullscreen-overlays";
 import {
@@ -425,7 +426,6 @@ function VideoTile({
 
   // Side-by-side layout when arrangement is not "pip" and "both" mode is active.
   const sbsActive = effectiveSource === "both" && arrangement !== "pip" && Boolean(cameraStream) && Boolean(screenStream);
-  const sbsLayout = sbsActive ? computeSideBySideLayout(arrangement) : null;
 
   return <article
     ref={articleRef}
@@ -476,17 +476,8 @@ function VideoTile({
     )}
 
     {/* Side-by-side layout (non-PiP "both" mode) */}
-    {sbsActive && sbsLayout ? (
-      <div className="tile-sbs-container" style={{ gridTemplateColumns: sbsLayout.gridTemplateColumns, gridTemplateRows: sbsLayout.gridTemplateRows }}>
-        <div style={{ gridColumn: sbsLayout.screenColumn, gridRow: sbsLayout.screenRow, position: "relative", overflow: "hidden" }}>
-          <video ref={videoRef} autoPlay playsInline muted className="tile-sbs-video screen"/>
-          <span className="tile-sbs-label">Tela</span>
-        </div>
-        <div style={{ gridColumn: sbsLayout.cameraColumn, gridRow: sbsLayout.cameraRow, position: "relative", overflow: "hidden" }}>
-          <video ref={pipVideoRef} autoPlay playsInline muted className="tile-sbs-video camera"/>
-          <span className="tile-sbs-label">Câmera</span>
-        </div>
-      </div>
+    {sbsActive && cameraStream && screenStream ? (
+      <IndependentStreamWindows camera={cameraStream} screen={screenStream} participantId={participant.peerId}/>
     ) : (
       <>
         <video ref={videoRef} autoPlay playsInline muted className={hasMainVideo ? (effectiveSource === "both" ? "screen" : effectiveSource) : "hidden-video"}/>

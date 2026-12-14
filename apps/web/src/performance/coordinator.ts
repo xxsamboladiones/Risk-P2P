@@ -30,9 +30,21 @@ export class PerformanceCoordinator {
   update(patch: Partial<PerformanceSignals>): void {
     this.signals = { ...this.signals, ...patch };
     const next = derivePerformancePolicy(this.signals);
-    if (JSON.stringify(next) === JSON.stringify(this.policy)) return;
+    if (performancePoliciesEqual(next, this.policy)) return;
 
     this.policy = next;
     this.listeners.forEach((listener) => listener());
   }
+}
+
+function performancePoliciesEqual(a: PerformancePolicy, b: PerformancePolicy): boolean {
+  return (
+    a.mode === b.mode &&
+    a.mediaPressure === b.mediaPressure &&
+    a.hasCriticalBackgroundWork === b.hasCriticalBackgroundWork &&
+    a.visualVoiceActivityEnabled === b.visualVoiceActivityEnabled &&
+    a.hiddenVideoPresentationEnabled === b.hiddenVideoPresentationEnabled &&
+    a.diagnosticsIntervalMs === b.diagnosticsIntervalMs &&
+    a.chromiumBackgroundThrottlingAllowed === b.chromiumBackgroundThrottlingAllowed
+  );
 }

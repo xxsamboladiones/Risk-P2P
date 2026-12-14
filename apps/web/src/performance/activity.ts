@@ -50,7 +50,16 @@ export class RuntimeActivityTracker {
 
   private setActive(kind: ActivityKind, active: boolean): void {
     if (this.snapshot[kind] === active) return;
-    this.snapshot = { ...this.snapshot, [kind]: active };
+    // Build a new object only when the value truly changes (avoid allocation
+    // on every spurious call).
+    const next: RuntimeActivity = {
+      callActive: this.snapshot.callActive,
+      transferActive: this.snapshot.transferActive,
+      screenPublicationActive: this.snapshot.screenPublicationActive,
+      gameSessionActive: this.snapshot.gameSessionActive,
+    };
+    next[kind] = active;
+    this.snapshot = next;
     this.listeners.forEach((listener) => listener());
   }
 }

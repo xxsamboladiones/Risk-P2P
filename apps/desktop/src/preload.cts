@@ -187,7 +187,7 @@ function installNativeStreamFullscreenController(): void {
 
   window.addEventListener("dblclick", (event) => {
     const tile = closestFromEventTarget(event.target, ".call-workspace .tile");
-    if (!tile) return;
+    if (!tile || closestFromEventTarget(event.target, "button,input,select,.tile-pip-container,.source-switch,.volume-panel,.game-tile-controls")) return;
     suppressEvent(event);
     void enterNativeStreamFullscreen(tile);
   }, true);

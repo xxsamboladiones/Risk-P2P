@@ -67,7 +67,7 @@ export function observeVoiceActivity(
   try {
     source = context.createMediaStreamSource(stream);
     analyser = context.createAnalyser();
-    analyser.fftSize = 512;
+    analyser.fftSize = 256; // time-domain only; 256 samples ≈ 5 ms at 48 kHz, sufficient for VAD
     analyser.smoothingTimeConstant = 0.15;
     source.connect(analyser);
   } catch (error) {
@@ -79,18 +79,38 @@ export function observeVoiceActivity(
   const samples = new Float32Array(analyser.fftSize);
   let state: VoiceActivityState = { speaking: false, lastVoiceAt: 0 };
   let reported = false;
-  const timer = window.setInterval(() => {
+  // When the document is hidden the UI that reacts to voice-activity is not
+  // rendered, so we can throttle to 4× slower without visible impact.
+  const activeSampleIntervalMs = options.sampleIntervalMs;
+  const hiddenSampleIntervalMs = activeSampleIntervalMs * 4;
+  let timer: number | undefined;
+
+  const tick = () => {
     analyser.getFloatTimeDomainData(samples);
     const next = nextVoiceActivityState(state, rootMeanSquare(samples), performance.now(), options);
     state = next;
     if (next.speaking === reported) return;
     reported = next.speaking;
     onChange(reported);
-  }, options.sampleIntervalMs);
+  };
+
+  const startInterval = (ms: number) => {
+    if (timer !== undefined) window.clearInterval(timer);
+    timer = window.setInterval(tick, ms);
+  };
+
+  const onVisibilityChange = () => {
+    startInterval(document.visibilityState === "visible" ? activeSampleIntervalMs : hiddenSampleIntervalMs);
+  };
+
+  startInterval(document.visibilityState === "visible" ? activeSampleIntervalMs : hiddenSampleIntervalMs);
+  document.addEventListener("visibilitychange", onVisibilityChange);
+
   if (context.state === "suspended") void context.resume().catch(() => undefined);
 
   return () => {
-    window.clearInterval(timer);
+    if (timer !== undefined) window.clearInterval(timer);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
     source.disconnect();
     analyser.disconnect();
     releaseSharedContext(context);

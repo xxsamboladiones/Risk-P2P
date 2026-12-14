@@ -692,6 +692,17 @@ export class MeshWebRTCTransport implements MeshCallTransport {
         const parameters = sender.getParameters();
         parameters.encodings = parameters.encodings?.length ? parameters.encodings : [{}];
         const encoding = parameters.encodings[0]!;
+
+        // Skip the round-trip if nothing has actually changed.
+        const noChange =
+          encoding.maxBitrate === policy.maxBitrate &&
+          encoding.priority === policy.priority &&
+          encoding.networkPriority === policy.priority &&
+          (policy.maxFramerate !== undefined ? encoding.maxFramerate === policy.maxFramerate : encoding.maxFramerate === undefined) &&
+          (policy.scaleResolutionDownBy !== undefined ? encoding.scaleResolutionDownBy === policy.scaleResolutionDownBy : encoding.scaleResolutionDownBy === undefined) &&
+          parameters.degradationPreference === policy.degradationPreference;
+        if (noChange) return;
+
         encoding.maxBitrate = policy.maxBitrate;
         encoding.priority = policy.priority;
         encoding.networkPriority = policy.priority;

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type RefObject } from "react";
 import {
+  Layers,
   Activity,
   AppWindow,
   Copy,
@@ -9,10 +10,12 @@ import {
   MessageCircle,
   Mic,
   MicOff,
+  Minus,
   Monitor,
   MonitorUp,
   PanelLeft,
   PhoneOff,
+  Plus,
   Settings2,
   Sparkles,
   Video,
@@ -52,11 +55,49 @@ import "./call-workspace.css";
 import { GameHostControls, GameTileControls } from "./GameModeControls";
 import type { GameModeController } from "../call/game/GameModeController";
 import { observeFullscreenOverlays } from "./fullscreen-overlays";
+import {
+  clampPipPosition,
+  clampPipWidthPct,
+  computeDraggedPipPosition,
+  computeResizedPipWidthPct,
+  DEFAULT_PIP_POSITION,
+  DEFAULT_PIP_WIDTH_PCT,
+  MAX_PIP_WIDTH_PCT,
+  MIN_PIP_WIDTH_PCT,
+  PIP_WIDTH_STEP,
+  pipResizeHandleCorner,
+  type PipPosition,
+} from "./pip-layout";
 
 type ViewMode = "call" | "chat";
 
 const SCREEN_QUALITY_KEY = "risk.screenShareQuality";
 const SCREEN_AUDIO_KEY = "risk.screenShareAudio";
+const PIP_WIDTH_KEY = "risk.pipWidthPct";
+const PIP_POSITION_KEY = "risk.pipPosition";
+
+function initialPipWidthPct(): number {
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(PIP_WIDTH_KEY) : null;
+    return raw ? clampPipWidthPct(Number(raw)) : DEFAULT_PIP_WIDTH_PCT;
+  } catch {
+    return DEFAULT_PIP_WIDTH_PCT;
+  }
+}
+
+function initialPipPosition(): PipPosition {
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(PIP_POSITION_KEY) : null;
+    if (!raw) return DEFAULT_PIP_POSITION;
+    const parsed = JSON.parse(raw) as Partial<PipPosition>;
+    return clampPipPosition({
+      x: typeof parsed.x === "number" ? parsed.x : DEFAULT_PIP_POSITION.x,
+      y: typeof parsed.y === "number" ? parsed.y : DEFAULT_PIP_POSITION.y,
+    });
+  } catch {
+    return DEFAULT_PIP_POSITION;
+  }
+}
 
 function initialScreenQuality(): ScreenQuality {
   const saved = localStorage.getItem(SCREEN_QUALITY_KEY);
@@ -150,62 +191,258 @@ function VideoTile({
     stream.id !== screenStream?.id
     && stream.getAudioTracks().some((track) => track.readyState === "live"),
   ) ?? (cameraStream?.getAudioTracks().length ? cameraStream : undefined);
-  const [source, setSource] = useState<"camera" | "screen">("camera");
+  const [source, setSource] = useState<"camera" | "screen" | "both">("camera");
   const [userVolume, setUserVolume] = useState(100);
   const [screenVolume, setScreenVolume] = useState(100);
+  const [pipWidthPct, setPipWidthPct] = useState<number>(initialPipWidthPct);
+  const [pipPos, setPipPos] = useState<PipPosition>(initialPipPosition);
+  const [pipInteracting, setPipInteracting] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const pipVideoRef = useRef<HTMLVideoElement>(null);
+  const pipContainerRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
+  const wasSharingRef = useRef(false);
 
   useEffect(() => articleRef.current ? observeFullscreenOverlays(articleRef.current) : undefined, []);
 
   useEffect(() => {
-    if (participant.state.screenShare && screenStream) setSource("screen");
-    else if (!participant.state.screenShare) setSource("camera");
+    const isSharing = Boolean(participant.state.screenShare && screenStream);
+    if (isSharing && !wasSharingRef.current) {
+      setSource("screen");
+    } else if (!participant.state.screenShare) {
+      setSource("camera");
+    }
+    wasSharingRef.current = isSharing;
   }, [participant.state.screenShare, screenStream]);
 
-  const selected = source === "screen" ? screenStream : cameraStream;
+  const effectiveSource = source === "both" && (!participant.state.camera || !cameraStream)
+    ? (participant.state.screenShare && screenStream ? "screen" : "camera")
+    : source;
+
+  const mainStream = effectiveSource === "camera" ? cameraStream : screenStream;
+  const pipStream = effectiveSource === "both" ? cameraStream : undefined;
+
   useEffect(() => {
-    game?.setScreenPlayback(participant.peerId, source === "screen" && participant.state.screenShare);
+    const isScreenActive = (effectiveSource === "screen" || effectiveSource === "both") && participant.state.screenShare;
+    game?.setScreenPlayback(participant.peerId, isScreenActive);
     return () => game?.setScreenPlayback(participant.peerId, false);
-  }, [game, participant.peerId, participant.state.screenShare, source]);
-  const trackKey = selected?.getVideoTracks().map((track) => track.id).join(":") ?? "";
+  }, [game, participant.peerId, participant.state.screenShare, effectiveSource]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        if (typeof localStorage !== "undefined") localStorage.setItem(PIP_WIDTH_KEY, String(pipWidthPct));
+      } catch {
+        // Ignora erro de armazenamento local.
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [pipWidthPct]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        if (typeof localStorage !== "undefined") localStorage.setItem(PIP_POSITION_KEY, JSON.stringify(pipPos));
+      } catch {
+        // Ignora erro de armazenamento local.
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [pipPos]);
+
+  const mainTrackKey = mainStream?.getVideoTracks().map((track) => track.id).join(":") ?? "";
   useEffect(() => {
     if (videoRef.current) {
-      videoRef.current.srcObject = selected ?? null;
+      videoRef.current.srcObject = mainStream ?? null;
       void videoRef.current.play().catch(() => undefined);
     }
-  }, [selected, trackKey]);
+  }, [mainStream, mainTrackKey]);
 
-  const hasVideo = Boolean(selected?.getVideoTracks().length);
+  const pipTrackKey = pipStream?.getVideoTracks().map((track) => track.id).join(":") ?? "";
+  useEffect(() => {
+    if (pipVideoRef.current) {
+      pipVideoRef.current.srcObject = pipStream ?? null;
+      void pipVideoRef.current.play().catch(() => undefined);
+    }
+  }, [pipStream, pipTrackKey]);
+
+  const hasMainVideo = Boolean(mainStream?.getVideoTracks().length);
+  const hasPipVideo = Boolean(pipStream?.getVideoTracks().length);
   const canSwitch = participant.state.camera && Boolean(cameraStream && screenStream);
   const userHasAudio = Boolean(microphoneStream?.getAudioTracks().some((track) => track.readyState === "live"));
   const screenHasAudio = Boolean(screenStream?.getAudioTracks().some((track) => track.readyState === "live"));
   const speaking = useVoiceActivity(microphoneStream, participant.state.microphone && userHasAudio);
+  const pipCorner = pipResizeHandleCorner(pipPos);
+
+  function startPipMove(event: React.PointerEvent<HTMLDivElement>): void {
+    if (compact || event.button !== 0 || document.pointerLockElement) return;
+    if ((event.target as HTMLElement).closest("button,.tile-pip-resize")) return;
+    const tile = articleRef.current;
+    const pip = pipContainerRef.current;
+    if (!tile || !pip) return;
+    event.stopPropagation();
+    event.preventDefault();
+    const tileRect = tile.getBoundingClientRect();
+    const pipRect = pip.getBoundingClientRect();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const startPos = pipPos;
+    const paddingPx = document.fullscreenElement === tile || tile.getAttribute("data-risk-native-fullscreen") === "true" ? 24 : 14;
+    setPipInteracting(true);
+
+    const onMove = (moveEvent: PointerEvent) => {
+      setPipPos(computeDraggedPipPosition({
+        startPos,
+        tileWidthPx: tileRect.width,
+        tileHeightPx: tileRect.height,
+        pipWidthPx: pipRect.width,
+        pipHeightPx: pipRect.height,
+        paddingPx,
+        deltaX: moveEvent.clientX - startX,
+        deltaY: moveEvent.clientY - startY,
+      }));
+    };
+    const stop = () => {
+      setPipInteracting(false);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  }
+
+  function startPipResize(event: React.PointerEvent<HTMLButtonElement>): void {
+    if (compact || event.button !== 0 || document.pointerLockElement) return;
+    const tile = articleRef.current;
+    const pip = pipContainerRef.current;
+    if (!tile || !pip) return;
+    event.stopPropagation();
+    event.preventDefault();
+    const tileRect = tile.getBoundingClientRect();
+    const pipRect = pip.getBoundingClientRect();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const startWidthPx = pipRect.width;
+    const { dirX, dirY } = pipCorner;
+    setPipInteracting(true);
+
+    const onMove = (moveEvent: PointerEvent) => {
+      setPipWidthPct(computeResizedPipWidthPct({
+        startWidthPx,
+        tileWidthPx: tileRect.width,
+        deltaX: moveEvent.clientX - startX,
+        deltaY: moveEvent.clientY - startY,
+        dirX,
+        dirY,
+      }));
+    };
+    const stop = () => {
+      setPipInteracting(false);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  }
 
   return <article
     ref={articleRef}
-    className={`tile ${source} ${participant.connection === "connected" ? "online" : ""} ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${compact ? "thumbnail" : ""}`}
+    className={`tile ${effectiveSource} ${participant.connection === "connected" ? "online" : ""} ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${compact ? "thumbnail" : ""}`}
     onClick={(event) => {
-      if ((event.target as HTMLElement).closest("button,input")) return;
+      if ((event.target as HTMLElement).closest("button,input,.tile-pip-container")) return;
       onFocus(tileId);
     }}
-    onDoubleClick={() => { void articleRef.current?.requestFullscreen().catch(() => undefined); }}
+    onDoubleClick={(event) => {
+      if ((event.target as HTMLElement).closest("button,input,select,.tile-pip-container,.source-switch,.volume-panel,.game-tile-controls")) return;
+      void articleRef.current?.requestFullscreen().catch(() => undefined);
+    }}
   >
-    <video ref={videoRef} autoPlay playsInline muted className={hasVideo ? source : "hidden-video"}/>
-    {!hasVideo && <div className="video-off"><ProfileAvatar displayName={participant.displayName} avatar={participant.avatar} className="call-profile-avatar"/><span>Vídeo desligado</span></div>}
+    <video ref={videoRef} autoPlay playsInline muted className={hasMainVideo ? (effectiveSource === "both" ? "screen" : effectiveSource) : "hidden-video"}/>
+    {effectiveSource === "both" && hasPipVideo && (
+      <div
+        ref={pipContainerRef}
+        className="tile-pip-container"
+        data-pip-active={pipInteracting ? "true" : undefined}
+        style={!compact ? ({
+          "--pip-width": `${pipWidthPct}%`,
+          "--pip-x": pipPos.x,
+          "--pip-y": pipPos.y,
+        } as CSSProperties) : undefined}
+        onPointerDown={startPipMove}
+        onClick={(event) => event.stopPropagation()}
+        onDoubleClick={(event) => event.stopPropagation()}
+        title={!compact ? "Arraste para mover a câmera" : undefined}
+      >
+        <video ref={pipVideoRef} autoPlay playsInline muted className="tile-pip-video camera"/>
+        {!compact && <>
+          <div className="tile-pip-controls" onPointerDown={(event) => event.stopPropagation()}>
+            <button
+              type="button"
+              disabled={pipWidthPct <= MIN_PIP_WIDTH_PCT}
+              onClick={(event) => {
+                event.stopPropagation();
+                setPipWidthPct((current) => clampPipWidthPct(current - PIP_WIDTH_STEP));
+              }}
+              title="Diminuir câmera"
+              aria-label="Diminuir câmera"
+            ><Minus size={12}/></button>
+            <button
+              type="button"
+              className="tile-pip-size-badge"
+              onClick={(event) => {
+                event.stopPropagation();
+                setPipWidthPct(DEFAULT_PIP_WIDTH_PCT);
+                setPipPos(DEFAULT_PIP_POSITION);
+              }}
+              title="Restaurar tamanho e posição padrão da câmera"
+              aria-label="Restaurar tamanho padrão da câmera"
+            >{Math.round(pipWidthPct)}%</button>
+            <button
+              type="button"
+              disabled={pipWidthPct >= MAX_PIP_WIDTH_PCT}
+              onClick={(event) => {
+                event.stopPropagation();
+                setPipWidthPct((current) => clampPipWidthPct(current + PIP_WIDTH_STEP));
+              }}
+              title="Aumentar câmera"
+              aria-label="Aumentar câmera"
+            ><Plus size={12}/></button>
+          </div>
+          <button
+            type="button"
+            className={`tile-pip-resize ${pipCorner.vertical} ${pipCorner.horizontal}`}
+            onPointerDown={startPipResize}
+            onClick={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            title="Arraste para redimensionar a câmera"
+            aria-label="Redimensionar câmera"
+          >
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+              <path d="M2 8L8 2M5 8L8 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+            </svg>
+          </button>
+        </>}
+      </div>
+    )}
+    {!hasMainVideo && <div className="video-off"><ProfileAvatar displayName={participant.displayName} avatar={participant.avatar} className="call-profile-avatar"/><span>Vídeo desligado</span></div>}
     {userHasAudio && <RemoteAudio stream={microphoneStream!} volume={deafened ? 0 : userVolume}/>}
     {screenHasAudio && <RemoteAudio stream={screenStream!} volume={deafened ? 0 : screenVolume}/>}
     <FullscreenButton target={articleRef}/>
     {canSwitch && <div className="source-switch">
-      <button className={source === "camera" ? "selected" : ""} onClick={(event) => { event.stopPropagation(); setSource("camera"); }}><Video size={14}/> Câmera</button>
-      <button className={source === "screen" ? "selected" : ""} onClick={(event) => { event.stopPropagation(); setSource("screen"); }}><MonitorUp size={14}/> Tela</button>
+      <button className={effectiveSource === "camera" ? "selected" : ""} onClick={(event) => { event.stopPropagation(); setSource("camera"); }} title="Ver apenas câmera"><Video size={14}/> Câmera</button>
+      <button className={effectiveSource === "screen" ? "selected" : ""} onClick={(event) => { event.stopPropagation(); setSource("screen"); }} title="Ver apenas tela"><MonitorUp size={14}/> Tela</button>
+      <button className={effectiveSource === "both" ? "selected" : ""} onClick={(event) => { event.stopPropagation(); setSource("both"); }} title="Ver câmera e tela ao mesmo tempo"><Layers size={14}/> Ambos</button>
     </div>}
     {(userHasAudio || screenHasAudio) && !compact && <div className="volume-panel">
       {userHasAudio && <VolumeControl label="Usuário" value={userVolume} onChange={setUserVolume}/>} 
       {screenHasAudio && <VolumeControl label="Transmissão" value={screenVolume} onChange={setScreenVolume}/>} 
     </div>}
     <div className="tile-label"><span>{participant.displayName}</span>{!participant.state.microphone && <MicOff size={15}/>} {participant.state.screenAudio && !compact && <em>ÁUDIO DA TELA</em>}</div>
-    {game && <GameTileControls game={game} peerId={participant.peerId} target={articleRef} visible={inputVisible && source === "screen" && participant.state.screenShare}/>}
+    {game && <GameTileControls game={game} peerId={participant.peerId} target={articleRef} visible={inputVisible && (effectiveSource === "screen" || effectiveSource === "both") && participant.state.screenShare}/>}
   </article>;
 }
 
@@ -511,7 +748,16 @@ export function CallWorkspace({ call, chat: fallbackChat, onMinimize }: { call: 
     localStorage.setItem(SCREEN_AUDIO_KEY, String(screenAudioEnabled));
   }, [screenAudioEnabled]);
 
+  const { performance: performanceCoordinator } = useRiskApplication();
+  const { diagnosticsIntervalMs } = useSyncExternalStore(
+    performanceCoordinator.subscribe,
+    performanceCoordinator.getSnapshot,
+  );
+
   useEffect(() => {
+    // When the performance policy says diagnostics are off (window hidden,
+    // no active call) skip the loop entirely to save CPU + getStats() calls.
+    if (diagnosticsIntervalMs === null) return;
     let alive = true;
     const update = async () => {
       const diagnostics = await call.getLiveDiagnostics().catch(() => null);
@@ -522,9 +768,9 @@ export function CallWorkspace({ call, chat: fallbackChat, onMinimize }: { call: 
       setNetworkQuality(disconnected ? "Instável" : degraded ? "Limitada" : "Boa");
     };
     void update();
-    const timer = window.setInterval(() => void update(), 3_000);
+    const timer = window.setInterval(() => void update(), diagnosticsIntervalMs);
     return () => { alive = false; window.clearInterval(timer); };
-  }, [call]);
+  }, [call, diagnosticsIntervalMs]);
 
   const tileIds = useMemo(() => {
     const ids: string[] = [];

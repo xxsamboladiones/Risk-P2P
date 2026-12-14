@@ -738,7 +738,6 @@ function LocalVideoTile({
   >
     <video ref={videoRef} autoPlay playsInline muted className={`${source}${mirrored ? " mirrored" : ""}`}/>
     <LocalTileWindowControls maximized={maximized} onToggle={() => setMaximized((current) => !current)}/>
-    <FullscreenButton target={articleRef}/>
     <div className="tile-label"><span>Você · {label}</span>{!microphone && <MicOff size={15}/>} {!compact && <em>PRÉVIA</em>}</div>
   </article>;
 }

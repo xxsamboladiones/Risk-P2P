@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import {
   Layers,
   Activity,
@@ -424,25 +425,7 @@ function VideoTile({
 
   const tileWindowStyle: CSSProperties | undefined = windowState.mode === "minimized"
     ? {
-        // Remove the participant tile's box from the grid entirely. The restore
-        // control is positioned independently as a fixed viewport dock below.
-        position: "absolute",
-        inset: "0 auto auto 0",
-        width: 0,
-        height: 0,
-        minWidth: 0,
-        minHeight: 0,
-        maxWidth: 0,
-        maxHeight: 0,
-        margin: 0,
-        padding: 0,
-        border: 0,
-        flex: "none",
-        gridColumn: "auto",
-        gridRow: "auto",
-        zIndex: 2147482000,
-        overflow: "visible",
-        pointerEvents: "none",
+        display: "none",
       }
     : windowState.mode === "maximized"
       ? {
@@ -477,7 +460,8 @@ function VideoTile({
       }
     : undefined;
 
-  return <article
+  return <>
+  <article
     ref={articleRef}
     data-window-mode={windowState.mode}
     style={tileWindowStyle}
@@ -495,15 +479,6 @@ function VideoTile({
       void articleRef.current?.requestFullscreen().catch(() => undefined);
     }}
   >
-    {windowState.mode === "minimized" && (
-      <button
-        type="button"
-        className="tile-minimized-badge"
-        onClick={(event) => { event.stopPropagation(); setWindowState((s) => toggleWindowMode(s, "restore")); }}
-        aria-label={`Restaurar transmissão de ${participant.displayName}`}
-        title={`Restaurar ${participant.displayName}`}
-      ><Maximize size={14}/></button>
-    )}
     {/* Snap zone indicator — shown during PiP drag */}
     {effectiveSource === "both" && arrangement === "pip" && !compact && (
       <div className={`tile-snap-zones ${pipInteracting ? "snap-active" : ""}`} aria-hidden="true">
@@ -637,7 +612,35 @@ function VideoTile({
     </div>}
     <div className="tile-label"><span>{participant.displayName}</span>{!participant.state.microphone && <MicOff size={15}/>} {participant.state.screenAudio && !compact && <em>ÁUDIO DA TELA</em>}</div>
     {game && <GameTileControls game={game} peerId={participant.peerId} target={articleRef} visible={inputVisible && (effectiveSource === "screen" || effectiveSource === "both") && participant.state.screenShare}/>}
-  </article>;
+  </article>
+  {windowState.mode === "minimized" && createPortal(
+    <button
+      type="button"
+      aria-label={`Restaurar transmissão de ${participant.displayName}`}
+      title={`Restaurar ${participant.displayName}`}
+      onClick={() => setWindowState((current) => toggleWindowMode(current, "restore"))}
+      style={{
+        position: "fixed",
+        left: 20,
+        bottom: 112,
+        zIndex: 2147483647,
+        width: 56,
+        height: 56,
+        minWidth: 56,
+        minHeight: 56,
+        padding: 0,
+        display: "grid",
+        placeItems: "center",
+        border: "1px solid #b7f66a88",
+        borderRadius: 12,
+        background: "#11161e",
+        color: "#b7f66a",
+        boxShadow: "0 8px 24px #000b",
+      }}
+    ><Maximize size={18}/></button>,
+    document.body,
+  )}
+  </>;
 }
 
 function LocalProfileTile({ displayName, avatar, microphone, microphoneStream, tileId, focused, compact, onFocus }: {

@@ -466,36 +466,44 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
   border-radius: inherit;
   isolation: isolate;
   background: #05070a;
+  container-type: size;
 }
 .risk-stream-window {
   position: absolute;
   display: flex;
   flex-direction: column;
-  min-width: 150px;
-  min-height: 42px;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
   border: 1px solid #ffffff35;
   border-radius: 10px;
   background: #080a0df2;
   box-shadow: 0 10px 30px #0009;
   touch-action: none;
+  transition: left .16s ease, top .16s ease, width .16s ease, height .16s ease, box-shadow .16s ease;
 }
-.risk-stream-window.screen {
-  height: 100%;
-  border-radius: 0;
-}
+.risk-stream-window.screen,
 .risk-stream-window.camera {
   aspect-ratio: 16 / 9;
   max-height: 100%;
-  border: 2px solid #b7f66a99;
 }
+.risk-stream-window.camera { border: 2px solid #b7f66a99; }
 .risk-stream-window.is-maximized {
+  aspect-ratio: auto;
+  max-height: none;
+  min-width: 0;
+  min-height: 0;
   border-radius: 0;
+  box-shadow: 0 0 0 1px #b7f66a66, 0 14px 42px #000b;
 }
 .risk-stream-window.is-minimized {
-  height: 34px !important;
-  min-height: 34px;
+  min-width: 44px;
+  min-height: 40px;
+  max-width: 44px;
+  max-height: 40px;
   aspect-ratio: auto;
+  border-radius: 9px;
+  box-shadow: 0 5px 18px #000b;
 }
 .risk-stream-window-bar {
   position: relative;
@@ -508,7 +516,7 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
   gap: 8px;
   padding: 0 7px 0 10px;
   color: #dce3ec;
-  background: #080a0deF;
+  background: #080a0def;
   border-bottom: 1px solid #ffffff1c;
   font-size: 11px;
   font-weight: 700;
@@ -516,7 +524,8 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
   user-select: none;
 }
 .risk-stream-window-bar:active { cursor: grabbing; }
-.risk-stream-window-actions { display: flex; gap: 3px; }
+.risk-stream-window-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.risk-stream-window-actions { display: flex; gap: 3px; flex: 0 0 auto; }
 .risk-stream-window-actions button {
   width: 23px;
   height: 22px;
@@ -536,12 +545,30 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
   display: block;
   flex: 1 1 auto;
   width: 100%;
-  height: calc(100% - 30px);
+  height: 0;
   min-height: 0;
   background: #05070a;
   object-fit: contain;
 }
 .risk-stream-window-video.camera { object-fit: cover; }
+.risk-stream-window.is-minimized .risk-stream-window-bar {
+  flex: 1 1 auto;
+  min-height: 0;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+.risk-stream-window.is-minimized .risk-stream-window-title,
+.risk-stream-window.is-minimized .risk-stream-window-video { display: none; }
+.risk-stream-window.is-minimized .risk-stream-window-actions { width: 100%; height: 100%; justify-content: center; }
+.risk-stream-window.is-minimized .risk-stream-window-actions button {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  border-radius: 0;
+  background: transparent;
+}
 .risk-stream-window-resize {
   position: absolute;
   z-index: 3;
@@ -564,4 +591,43 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
   border-right: 2px solid #b7f66a;
   border-bottom: 2px solid #b7f66a;
 }
+/* When one stream is minimized, let the other use the entire call tile. */
+.risk-independent-streams:has(.risk-stream-window.camera.is-minimized):not(:has(.risk-stream-window.screen.is-minimized)) .risk-stream-window.screen,
+.risk-independent-streams:has(.risk-stream-window.screen.is-minimized):not(:has(.risk-stream-window.camera.is-minimized)) .risk-stream-window.camera {
+  left: 0 !important;
+  top: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.risk-independent-streams:has(.risk-stream-window.camera.is-minimized):not(:has(.risk-stream-window.screen.is-minimized)) .risk-stream-window.screen .risk-stream-window-video,
+.risk-independent-streams:has(.risk-stream-window.screen.is-minimized):not(:has(.risk-stream-window.camera.is-minimized)) .risk-stream-window.camera .risk-stream-window-video {
+  height: 0;
+}
 .tile.thumbnail .risk-independent-streams { display: none; }
+
+/* Maximize the complete participant tile without changing its MediaStreams. */
+.tile.is-window-maximized {
+  position: fixed !important;
+  inset: 12px !important;
+  z-index: 1200 !important;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  border-radius: 12px;
+  box-shadow: 0 18px 60px #000c;
+}
+.tile.is-window-maximized .risk-independent-streams { border-radius: inherit; }
+@media (max-width: 640px) {
+  .risk-independent-streams { border-radius: 8px; }
+  .risk-stream-window-bar { min-height: 26px; flex-basis: 26px; padding-inline: 6px; font-size: 10px; }
+  .risk-stream-window-actions button { width: 21px; min-width: 21px; height: 20px; }
+  .risk-stream-window.is-minimized { width: 40px !important; height: 38px !important; min-width: 40px; min-height: 38px; }
+  .tile.is-window-maximized { inset: 4px !important; border-radius: 8px; }
+}

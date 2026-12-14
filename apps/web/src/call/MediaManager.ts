@@ -1,4 +1,4 @@
-import { WebScreenShareProvider, type CallTransport, type ScreenShareProvider } from "@risk/rtc";
+import { WebScreenShareProvider, applyContentHint, type CallTransport, type ScreenShareProvider } from "@risk/rtc";
 import type { PeerState } from "@risk/protocol";
 import { useCallStore } from "../store";
 import { loadVoiceVideoSettings, type VoiceVideoSettings } from "../services/audio/settings";
@@ -249,6 +249,9 @@ export class MediaManager {
         stream.getTracks().forEach((track) => track.stop());
         throw new Error("A fonte selecionada não forneceu vídeo");
       }
+      // "detail" tells the encoder/capturer to favour sharp edges and text
+      // over smooth motion — appropriate for screen capture.
+      applyContentHint(videoTrack, "screen");
       const publicationProfile = await this.applyLatestScreenCaptureQuality(videoTrack);
 
       if (desktopAudio?.mode === "unavailable") {

@@ -26,6 +26,7 @@ import type {
   TransportEvents,
 } from "./call-transport";
 import { resolveVideoSenderPolicy, type VideoPublicationOptions } from "../video-encoding";
+import { applyVideoCodecPreferences } from "../codec-preferences";
 import { isMLineOrderMismatch } from "./negotiation";
 import { GamePlayout } from "./game-playout";
 import { createMeshPeerEntry, type MeshPeerEntry as PeerEntry } from "./peer";
@@ -920,6 +921,16 @@ export class MeshWebRTCTransport implements MeshCallTransport {
     }
     entry.makingOffer = true;
     try {
+      // Apply codec preferences before createOffer() so they reach the SDP.
+      // Source is "screen" when a screen track is among the published tracks;
+      // "camera" otherwise. The WeakSet guard in applyVideoCodecPreferences
+      // ensures we only configure each transceiver once and silently skips
+      // already-negotiated transceivers (currentDirection != null).
+      const publishedSource = [...this.localTracks.values()].some(
+        ({ track, video }) => track.kind === "video" && video?.source === "screen",
+      ) ? "screen" as const : "camera" as const;
+      applyVideoCodecPreferences(entry.pc, publishedSource);
+
       const offer = await entry.pc.createOffer({ iceRestart });
       if (entry.pc.signalingState !== "stable") {
         return false;

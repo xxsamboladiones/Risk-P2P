@@ -3,6 +3,7 @@ export * from "./data/files";
 export * from "./data/messages";
 export * from "./diagnostics/quality";
 export * from "./diagnostics/stats";
+export * from "./codec-preferences";
 export * from "./media/audio";
 export * from "./media/devices";
 export * from "./media/screen";

@@ -401,36 +401,19 @@ function VideoTile({
     window.addEventListener("pointercancel", stop);
   }
 
-  // Minimized: render a compact badge instead of the full tile.
-  if (windowState.mode === "minimized") {
-    return <article
-      ref={articleRef}
-      className={`tile local online profile-only ${compact ? "thumbnail" : ""}`}
-      style={{ background: "#11161e", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", minHeight: 54 }}
-      title={`Restaurar ${participant.displayName}`}
-      onClick={() => setWindowState((s) => toggleWindowMode(s, "restore"))}
-    >
-      <button
-        type="button"
-        className="tile-minimized-badge"
-        onClick={(e) => { e.stopPropagation(); setWindowState((s) => toggleWindowMode(s, "restore")); }}
-        aria-label={`Restaurar câmera de ${participant.displayName}`}
-      >
-        <Maximize size={14}/>
-        <span>{participant.displayName}</span>
-      </button>
-      {userHasAudio && <RemoteAudio stream={microphoneStream!} volume={deafened ? 0 : userVolume}/>}
-      {screenHasAudio && <RemoteAudio stream={screenStream!} volume={deafened ? 0 : screenVolume}/>}
-    </article>;
-  }
-
-  // Side-by-side layout when arrangement is not "pip" and "both" mode is active.
+  // Keep every media element mounted while the participant tile is minimized.
+  // Returning a separate compact tree used to unmount <video>, run the srcObject
+  // cleanup, and restore a fresh element without a reliable playback restart.
   const sbsActive = effectiveSource === "both" && arrangement !== "pip" && Boolean(cameraStream) && Boolean(screenStream);
 
   return <article
     ref={articleRef}
-    className={`tile ${effectiveSource} ${participant.connection === "connected" ? "online" : ""} ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${windowState.mode === "maximized" ? "is-window-maximized" : ""} ${compact ? "thumbnail" : ""}`}
+    className={`tile ${effectiveSource} ${participant.connection === "connected" ? "online" : ""} ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${windowState.mode === "maximized" ? "is-window-maximized" : ""} ${windowState.mode === "minimized" ? "is-window-minimized" : ""} ${compact ? "thumbnail" : ""}`}
     onClick={(event) => {
+      if (windowState.mode === "minimized") {
+        setWindowState((s) => toggleWindowMode(s, "restore"));
+        return;
+      }
       if ((event.target as HTMLElement).closest("button,input,.tile-pip-container")) return;
       onFocus(tileId);
     }}
@@ -439,6 +422,15 @@ function VideoTile({
       void articleRef.current?.requestFullscreen().catch(() => undefined);
     }}
   >
+    {windowState.mode === "minimized" && (
+      <button
+        type="button"
+        className="tile-minimized-badge"
+        onClick={(event) => { event.stopPropagation(); setWindowState((s) => toggleWindowMode(s, "restore")); }}
+        aria-label={`Restaurar transmissão de ${participant.displayName}`}
+        title={`Restaurar ${participant.displayName}`}
+      ><Maximize size={14}/></button>
+    )}
     {/* Snap zone indicator — shown during PiP drag */}
     {effectiveSource === "both" && arrangement === "pip" && !compact && (
       <div className={`tile-snap-zones ${pipInteracting ? "snap-active" : ""}`} aria-hidden="true">

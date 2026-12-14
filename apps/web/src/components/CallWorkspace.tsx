@@ -171,20 +171,6 @@ function VolumeControl({ label, value, onChange }: { label: string; value: numbe
   </label>;
 }
 
-function FullscreenButton({ target }: { target: RefObject<HTMLElement | null> }) {
-  return <button
-    type="button"
-    className="tile-fullscreen"
-    title="Tela cheia"
-    aria-label="Abrir transmissão em tela cheia"
-    onClick={(event) => {
-      event.stopPropagation();
-      const element = target.current;
-      if (element) void element.requestFullscreen().catch(() => undefined);
-    }}
-  ><Maximize2 size={16}/></button>;
-}
-
 function VideoTile({
   game,
   inputVisible = true,
@@ -594,7 +580,6 @@ function VideoTile({
     {!hasMainVideo && !sbsActive && <div className="video-off"><ProfileAvatar displayName={participant.displayName} avatar={participant.avatar} className="call-profile-avatar"/><span>Vídeo desligado</span></div>}
     {userHasAudio && <RemoteAudio stream={microphoneStream!} volume={deafened ? 0 : userVolume}/>}
     {screenHasAudio && <RemoteAudio stream={screenStream!} volume={deafened ? 0 : screenVolume}/>}
-    <FullscreenButton target={articleRef}/>
     {canSwitch && <div className="source-switch">
       <button className={effectiveSource === "camera" ? "selected" : ""} onClick={(event) => { event.stopPropagation(); setSource("camera"); }} title="Ver apenas câmera"><Video size={14}/> Câmera</button>
       <button className={effectiveSource === "screen" ? "selected" : ""} onClick={(event) => { event.stopPropagation(); setSource("screen"); }} title="Ver apenas tela"><MonitorUp size={14}/> Tela</button>

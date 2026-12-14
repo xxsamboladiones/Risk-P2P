@@ -456,3 +456,112 @@ html.risk-native-stream-fullscreen #root{position:fixed!important;inset:0!import
   opacity: 0 !important;
   pointer-events: none !important;
 }
+
+
+/* Independent camera/screen windows (Patch 3.0). Visual-only: no RTC lifecycle hooks. */
+.risk-independent-streams {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  isolation: isolate;
+  background: #05070a;
+}
+.risk-stream-window {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  min-height: 42px;
+  overflow: hidden;
+  border: 1px solid #ffffff35;
+  border-radius: 10px;
+  background: #080a0df2;
+  box-shadow: 0 10px 30px #0009;
+  touch-action: none;
+}
+.risk-stream-window.screen {
+  height: 100%;
+  border-radius: 0;
+}
+.risk-stream-window.camera {
+  aspect-ratio: 16 / 9;
+  max-height: 100%;
+  border: 2px solid #b7f66a99;
+}
+.risk-stream-window.is-maximized {
+  border-radius: 0;
+}
+.risk-stream-window.is-minimized {
+  height: 34px !important;
+  min-height: 34px;
+  aspect-ratio: auto;
+}
+.risk-stream-window-bar {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 30px;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 7px 0 10px;
+  color: #dce3ec;
+  background: #080a0deF;
+  border-bottom: 1px solid #ffffff1c;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: grab;
+  user-select: none;
+}
+.risk-stream-window-bar:active { cursor: grabbing; }
+.risk-stream-window-actions { display: flex; gap: 3px; }
+.risk-stream-window-actions button {
+  width: 23px;
+  height: 22px;
+  min-width: 23px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: #dce3ec;
+  background: #ffffff12;
+}
+.risk-stream-window-actions button:hover {
+  color: #10150b;
+  background: #b7f66a;
+}
+.risk-stream-window-video {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  height: calc(100% - 30px);
+  min-height: 0;
+  background: #05070a;
+  object-fit: contain;
+}
+.risk-stream-window-video.camera { object-fit: cover; }
+.risk-stream-window-resize {
+  position: absolute;
+  z-index: 3;
+  right: 3px;
+  bottom: 3px;
+  width: 19px;
+  height: 19px;
+  min-width: 19px;
+  padding: 0;
+  border: 1px solid #ffffff55;
+  border-radius: 5px;
+  background: #080a0dcc;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.risk-stream-window-resize::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-right: 2px solid #b7f66a;
+  border-bottom: 2px solid #b7f66a;
+}
+.tile.thumbnail .risk-independent-streams { display: none; }

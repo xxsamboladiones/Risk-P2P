@@ -464,6 +464,7 @@ function VideoTile({
   <article
     ref={articleRef}
     data-window-mode={windowState.mode}
+    hidden={windowState.mode === "minimized"}
     style={tileWindowStyle}
     className={`tile ${effectiveSource} ${participant.connection === "connected" ? "online" : ""} ${speaking ? "speaking" : ""} ${focused ? "focused" : ""} ${windowState.mode === "maximized" ? "is-window-maximized" : ""} ${windowState.mode === "minimized" ? "is-window-minimized" : ""} ${compact ? "thumbnail" : ""}`}
     onClick={(event) => {

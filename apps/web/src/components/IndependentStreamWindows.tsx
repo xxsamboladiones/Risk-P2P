@@ -43,8 +43,16 @@ function StreamWindow({ kind, stream, storageKey, label, zIndex }: {
     const video = videoRef.current;
     if (!video) return;
     if (video.srcObject !== stream) video.srcObject = stream;
-    void video.play().catch(() => undefined);
+    const requestPlayback = () => {
+      if (!video.isConnected || video.srcObject !== stream) return;
+      void video.play().catch(() => undefined);
+    };
+    video.addEventListener("loadedmetadata", requestPlayback);
+    video.addEventListener("canplay", requestPlayback);
+    requestPlayback();
     return () => {
+      video.removeEventListener("loadedmetadata", requestPlayback);
+      video.removeEventListener("canplay", requestPlayback);
       if (video.srcObject === stream) video.srcObject = null;
     };
   }, [stream, trackKey]);
